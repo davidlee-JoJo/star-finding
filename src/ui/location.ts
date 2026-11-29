@@ -62,6 +62,15 @@ export class LocationDialog {
       input.addEventListener('change', () => this.readInputs());
     }
 
+    root.querySelectorAll<HTMLButtonElement>('[data-map-zoom]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const direction = button.dataset.mapZoom;
+        if (direction === 'in' || direction === 'out' || direction === 'reset') {
+          this.controller?.zoom(direction);
+        }
+      });
+    });
+
     root.querySelectorAll<HTMLButtonElement>('[data-map-mode]').forEach((button) => {
       button.addEventListener('click', async () => {
         const mode = button.dataset.mapMode === 'leaflet' ? 'leaflet' : 'svg';
@@ -147,7 +156,6 @@ export class LocationDialog {
     this.syncInputs();
     this.geoStatus.textContent = '';
     this.syncModeButtons();
-    this.options.dialog.showModal();
 
     if (!this.controller) {
       this.controller = new MapControllerImpl({
@@ -166,8 +174,10 @@ export class LocationDialog {
           this.syncInputs();
         },
       });
+      await this.controller.setMode(this.mode);
     }
-    await this.controller.setMode(this.mode);
+
+    this.options.dialog.showModal();
     this.controller.setLocation(this.draft.lat, this.draft.lon);
   }
 }

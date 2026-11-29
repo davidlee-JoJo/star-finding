@@ -48,6 +48,7 @@ export interface ListOptions {
 }
 
 const COLLATOR = new Intl.Collator('zh-Hant', { numeric: true, sensitivity: 'base' });
+const MAX_ROWS = 150;
 
 export class DsoList {
   private options: ListOptions;
@@ -190,10 +191,11 @@ export class DsoList {
   private render(): void {
     const { tbody, empty } = this.options;
     const models = this.filtered();
+    const visible = models.slice(0, MAX_ROWS);
     this.rows.clear();
     tbody.replaceChildren();
 
-    for (const model of models) {
+    for (const model of visible) {
       const row = document.createElement('tr');
       row.dataset.id = model.dsoId;
       row.tabIndex = 0;
@@ -252,6 +254,17 @@ export class DsoList {
       if (model.dsoId === this.activeId) row.classList.add('is-active');
       tbody.appendChild(row);
       this.rows.set(model.dsoId, row);
+    }
+
+    if (models.length > MAX_ROWS) {
+      const more = document.createElement('tr');
+      more.className = 'more-row';
+      more.setAttribute('aria-hidden', 'true');
+      const cell = document.createElement('td');
+      cell.colSpan = 7;
+      cell.textContent = `另有 ${models.length - MAX_ROWS} 個目標未列出，請收窄篩選條件`;
+      more.appendChild(cell);
+      tbody.appendChild(more);
     }
 
     empty.hidden = models.length > 0;

@@ -34,8 +34,8 @@ export class SvgWorldMap {
   private onPick: (lat: number, lon: number) => void;
   private marker: SVGCircleElement;
   private zoom = 1;
-  private centerX = 0;
-  private centerY = 0;
+  private centerX = 180;
+  private centerY = 90;
   private dragging = false;
   private moved = false;
   private lastPoint = { x: 0, y: 0 };
@@ -129,6 +129,25 @@ export class SvgWorldMap {
     this.marker.setAttribute('cx', String(lon + 180));
     this.marker.setAttribute('cy', String(90 - lat));
     this.marker.setAttribute('visibility', 'visible');
+  }
+
+  zoomBy(direction: 'in' | 'out' | 'reset'): void {
+    if (direction === 'reset') {
+      this.zoom = 1;
+      this.centerX = 180;
+      this.centerY = 90;
+    } else {
+      const factor = direction === 'in' ? 1.6 : 1 / 1.6;
+      this.zoom = Math.max(1, Math.min(12, this.zoom * factor));
+      const markerX = Number(this.marker.getAttribute('cx') ?? 180);
+      const markerY = Number(this.marker.getAttribute('cy') ?? 90);
+      if (this.zoom > 1) {
+        this.centerX = markerX;
+        this.centerY = markerY;
+      }
+    }
+    this.clampCenter();
+    this.applyTransform();
   }
 
   private toMapPoint(clientX: number, clientY: number): { x: number; y: number } {
@@ -245,8 +264,10 @@ export class SvgWorldMap {
   }
 
   private clampCenter(): void {
-    this.centerX = Math.max(0, Math.min(360, this.centerX));
-    this.centerY = Math.max(0, Math.min(180, this.centerY));
+    const halfW = 360 / this.zoom / 2;
+    const halfH = 180 / this.zoom / 2;
+    this.centerX = Math.max(halfW, Math.min(360 - halfW, this.centerX));
+    this.centerY = Math.max(halfH, Math.min(180 - halfH, this.centerY));
   }
 
   private distance(): number {
@@ -272,20 +293,22 @@ export class LeafletMap {
     this.onPick = onPick;
     this.map = L.map(container, {
       center: [location.lat, location.lon],
-      zoom: 4,
+      zoom: 9,
+      zoomControl: false,
       worldCopyJump: true,
       attributionControl: true,
+      preferCanvas: true,
     });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(this.map);
     this.marker = L.circleMarker([location.lat, location.lon], {
-      radius: 7,
-      color: '#ffd479',
-      weight: 2,
+      radius: 8,
+      color: '#0b0f19',
+      weight: 3,
       fillColor: '#ffd479',
-      fillOpacity: 0.6,
+      fillOpacity: 1,
     }).addTo(this.map);
     this.map.on('click', (event: L.LeafletMouseEvent) => {
       const { lat, lng } = event.latlng;
@@ -297,7 +320,20 @@ export class LeafletMap {
 
   setLocation(lat: number, lon: number): void {
     this.marker.setLatLng([lat, lon]);
-    this.map.setView([lat, lon], Math.max(this.map.getZoom(), 4));
+    this.map.setView([lat, lon], Math.max(this.map.getZoom(), 8));
+  }
+
+  zoomIn(): void {
+    this.map.zoomIn(1);
+  }
+
+  zoomOut(): void {
+    this.map.zoomOut(1);
+  }
+
+  reset(): void {
+    const center = this.marker.getLatLng();
+    this.map.setView(center, 9);
   }
 
   destroy(): void {
@@ -308,6 +344,7 @@ export class LeafletMap {
 export interface MapController {
   setMode(mode: MapMode): Promise<void>;
   setLocation(lat: number, lon: number): void;
+  zoom(direction: 'in' | 'out' | 'reset'): void;
   destroy(): void;
 }
 
@@ -324,7 +361,7 @@ export class MapControllerImpl implements MapController {
   private options: MapControllerOptions;
   private svgMap: SvgWorldMap;
   private leaflet: LeafletMap | null = null;
-  private mode: MapMode = 'svg';
+  private mode: MapMode = 'leaflet';
 
   constructor(options: MapControllerOptions) {
     this.options = options;
@@ -334,10 +371,10 @@ export class MapControllerImpl implements MapController {
       onPick: options.onPick,
     });
     this.svgMap.setMarker(options.location.lat, options.location.lon);
+    options.svgHost.style.display = 'none';
   }
 
   async setMode(mode: MapMode): Promise<void> {
-    if (mode === this.mode) return;
     this.mode = mode;
     const { svgHost, leafletHost, credit, location, onPick } = this.options;
 
@@ -358,11 +395,23 @@ export class MapControllerImpl implements MapController {
       credit.textContent = 'Natural Earth 資料（公眾領域）';
       this.svgMap.setMarker(location.lat, location.lon);
     }
+    const controls = this.options.leafletHost.parentElement?.querySelector<HTMLElement>('#map-controls');
+    if (controls) controls.hidden = false;
   }
 
   setLocation(lat: number, lon: number): void {
     this.svgMap.setMarker(lat, lon);
     this.leaflet?.setLocation(lat, lon);
+  }
+
+  zoom(direction: 'in' | 'out' | 'reset'): void {
+    if (this.mode === 'leaflet' && this.leaflet) {
+      if (direction === 'in') this.leaflet.zoomIn();
+      else if (direction === 'out') this.leaflet.zoomOut();
+      else this.leaflet.reset();
+      return;
+    }
+    this.svgMap.zoomBy(direction);
   }
 
   destroy(): void {

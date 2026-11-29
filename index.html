@@ -18,30 +18,32 @@
         <h1>Star Finding</h1>
       </div>
 
-      <button id="btn-location" class="chip" type="button" aria-haspopup="dialog">
-        <span class="chip-label">地點</span>
-        <span id="location-label" class="chip-value">未設定</span>
-      </button>
+      <div class="topbar-controls">
+        <button id="btn-location" class="chip" type="button" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" fill="currentColor"/></svg>
+          <span id="location-label" class="chip-value">未設定</span>
+        </button>
 
-      <label class="chip chip-field">
-        <span class="chip-label">日期</span>
-        <input id="date-input" type="date" />
-      </label>
+        <label class="chip chip-field">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 2v3M17 2v3M3.5 9h17M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          <input id="date-input" type="date" aria-label="觀測日期" />
+        </label>
 
-      <div class="segmented" role="group" aria-label="評分模式">
-        <button type="button" data-score-mode="weighted" aria-pressed="true">加權</button>
-        <button type="button" data-score-mode="strict" aria-pressed="false">嚴格</button>
+        <div class="segmented" role="group" aria-label="評分模式">
+          <button type="button" data-score-mode="weighted" aria-pressed="true">加權</button>
+          <button type="button" data-score-mode="strict" aria-pressed="false">嚴格</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="主題">
+          <button type="button" data-theme-mode="dark" aria-pressed="true" title="深色">深色</button>
+          <button type="button" data-theme-mode="night" aria-pressed="false" title="天文夜間">夜間</button>
+          <button type="button" data-theme-mode="system" aria-pressed="false" title="跟隨系統">系統</button>
+        </div>
+
+        <button id="btn-settings" class="icon-button" type="button" aria-label="設定">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.4-2.6.1-1.9-2.1-.6a5.5 5.5 0 0 0-.6-1.4l1.1-1.9-1.4-1.4-1.9 1.1a5.5 5.5 0 0 0-1.4-.6L12.6 4h-2l-.6 2.1a5.5 5.5 0 0 0-1.4.6L6.7 5.6 5.3 7l1.1 1.9a5.5 5.5 0 0 0-.6 1.4L3.7 11l-.1 1.9 2.1.6c.15.5.35.97.6 1.4L5.2 16.8l1.4 1.4 1.9-1.1c.43.25.9.45 1.4.6l.6 2.1h2l.6-2.1c.5-.15.97-.35 1.4-.6l1.9 1.1 1.4-1.4-1.1-1.9c.25-.43.45-.9.6-1.4l2.1-.6Z" fill="currentColor"/></svg>
+        </button>
       </div>
-
-      <div class="segmented" role="group" aria-label="主題">
-        <button type="button" data-theme-mode="dark" aria-pressed="true">深色</button>
-        <button type="button" data-theme-mode="night" aria-pressed="false">夜間</button>
-        <button type="button" data-theme-mode="system" aria-pressed="false">系統</button>
-      </div>
-
-      <button id="btn-settings" class="icon-button" type="button" aria-label="設定">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.4-2.6.1-1.9-2.1-.6a5.5 5.5 0 0 0-.6-1.4l1.1-1.9-1.4-1.4-1.9 1.1a5.5 5.5 0 0 0-1.4-.6L12.6 4h-2l-.6 2.1a5.5 5.5 0 0 0-1.4.6L6.7 5.6 5.3 7l1.1 1.9a5.5 5.5 0 0 0-.6 1.4L3.7 11l-.1 1.9 2.1.6c.15.5.35.97.6 1.4L5.2 16.8l1.4 1.4 1.9-1.1c.43.25.9.45 1.4.6l.6 2.1h2l.6-2.1c.5-.15.97-.35 1.4-.6l1.9 1.1 1.4-1.4-1.1-1.9c.25-.43.45-.9.6-1.4l2.1-.6Z" fill="currentColor"/></svg>
-      </button>
     </header>
 
     <main class="layout">
@@ -56,7 +58,13 @@
         </div>
         <div class="sky-stage" id="sky-stage">
           <canvas id="sky-canvas" aria-label="星空圖，可拖曳與縮放" role="img"></canvas>
-          <div class="sky-legend" id="sky-legend"></div>
+          <div class="sky-legend" id="sky-legend">
+            <span><i style="color:#ffd479"></i>星系</span>
+            <span><i style="color:#8ce99a"></i>疏散星團</span>
+            <span><i style="color:#ffb38a"></i>球狀星團</span>
+            <span><i style="color:#ff9ec7"></i>星雲</span>
+            <span><i style="color:#9fd8ff"></i>行星狀星雲</span>
+          </div>
           <div class="sky-hint" id="sky-hint">拖曳平移 · 滾輪或雙指縮放 · 點擊天體</div>
         </div>
       </section>
@@ -64,6 +72,7 @@
       <section class="panel list-panel" aria-labelledby="list-heading">
         <div class="panel-head">
           <h2 id="list-heading">目標</h2>
+          <span id="list-count" class="count-badge">0</span>
           <div class="segmented segmented-sm" role="group" aria-label="清單分頁">
             <button type="button" data-list-tab="dso" aria-pressed="true">DSO</button>
             <button type="button" data-list-tab="solar" aria-pressed="false">太陽系</button>
@@ -71,45 +80,56 @@
         </div>
 
         <div class="list-toolbar">
-          <input id="search-input" type="search" placeholder="搜尋 M42、NGC 7000、Andromeda…" aria-label="搜尋天體" />
-          <button id="btn-filters" class="chip" type="button" aria-expanded="false" aria-controls="filters">進階篩選</button>
+          <input id="search-input" type="search" placeholder="搜尋 M42、NGC 7000…" aria-label="搜尋天體" />
+          <button id="btn-filters" class="chip" type="button" aria-expanded="false" aria-controls="filters">
+            篩選
+            <span id="filter-count" class="count-badge" hidden>0</span>
+          </button>
         </div>
 
         <form id="filters" class="filters" hidden>
-          <fieldset>
-            <legend>類型</legend>
+          <details class="filter-group" name="filters" open>
+            <summary>高度與星等</summary>
+            <label class="slider-field">
+              <span>最低高度 <output id="out-min-alt">10°</output></span>
+              <input id="f-min-alt" type="range" min="0" max="80" step="5" value="10" />
+            </label>
+            <label class="slider-field">
+              <span>最暗星等 <output id="out-max-mag">13</output></span>
+              <input id="f-max-mag" type="range" min="6" max="14" step="0.5" value="13" />
+            </label>
+            <div class="check-row">
+              <label><input id="f-only-visible" type="checkbox" checked /> 只看目前可見</label>
+            </div>
+          </details>
+          <details class="filter-group" name="filters">
+            <summary>類型</summary>
             <div class="type-grid" id="type-filters"></div>
-          </fieldset>
-          <label class="slider-field">
-            <span>最低高度 <output id="out-min-alt">10°</output></span>
-            <input id="f-min-alt" type="range" min="0" max="80" step="5" value="10" />
-          </label>
-          <label class="slider-field">
-            <span>最暗星等 <output id="out-max-mag">13</output></span>
-            <input id="f-max-mag" type="range" min="6" max="14" step="0.5" value="13" />
-          </label>
-          <label class="slider-field">
-            <span>最差表面亮度 <output id="out-max-sb">24</output></span>
-            <input id="f-max-sb" type="range" min="19" max="25" step="0.5" value="24" />
-          </label>
-          <label class="slider-field">
-            <span>目標至少占視野 <output id="out-min-size">0%</output></span>
-            <input id="f-min-size" type="range" min="0" max="100" step="5" value="0" />
-          </label>
-          <label class="slider-field">
-            <span>月亮懲罰上限 <output id="out-max-moon">∞</output></span>
-            <input id="f-max-moon" type="range" min="0" max="10" step="0.5" value="10" />
-          </label>
-          <div class="check-row">
-            <label><input id="f-only-messier" type="checkbox" /> 只看 Messier</label>
-            <label><input id="f-only-visible" type="checkbox" checked /> 只看目前可見</label>
-          </div>
+          </details>
+          <details class="filter-group" name="filters">
+            <summary>進階</summary>
+            <label class="slider-field">
+              <span>最差表面亮度 <output id="out-max-sb">24</output></span>
+              <input id="f-max-sb" type="range" min="19" max="25" step="0.5" value="24" />
+            </label>
+            <label class="slider-field">
+              <span>目標至少占視野 <output id="out-min-size">0%</output></span>
+              <input id="f-min-size" type="range" min="0" max="100" step="5" value="0" />
+            </label>
+            <label class="slider-field">
+              <span>月亮懲罰上限 <output id="out-max-moon">∞</output></span>
+              <input id="f-max-moon" type="range" min="0" max="10" step="0.5" value="10" />
+            </label>
+            <div class="check-row">
+              <label><input id="f-only-messier" type="checkbox" /> 只看 Messier</label>
+            </div>
+          </details>
           <button id="btn-reset-filters" class="chip" type="button">重設篩選</button>
         </form>
 
         <div class="table-wrapper" id="dso-wrapper" tabindex="0" role="region" aria-labelledby="dso-caption">
           <table id="dso-table">
-            <caption id="dso-caption">依目前時間與地點排序的深空天體</caption>
+            <caption id="dso-caption" class="visually-hidden">依目前時間與地點排序的深空天體</caption>
             <thead>
               <tr>
                 <th scope="col" data-type="number"><button type="button" commandfor="dso-table" command="--sort">#</button></th>
@@ -129,7 +149,7 @@
 
         <div class="table-wrapper" id="solar-wrapper" tabindex="0" role="region" aria-labelledby="solar-caption" hidden>
           <table id="solar-table">
-            <caption id="solar-caption">太陽系天體目前位置</caption>
+            <caption id="solar-caption" class="visually-hidden">太陽系天體目前位置</caption>
             <thead>
               <tr>
                 <th scope="col">天體</th>
@@ -175,16 +195,21 @@
         </div>
 
         <div class="segmented" role="group" aria-label="地圖模式">
-          <button type="button" data-map-mode="svg" aria-pressed="true">世界地圖</button>
-          <button type="button" data-map-mode="leaflet" aria-pressed="false">詳細地圖</button>
+          <button type="button" data-map-mode="leaflet" aria-pressed="true">詳細地圖</button>
+          <button type="button" data-map-mode="svg" aria-pressed="false">世界地圖</button>
         </div>
 
         <div class="map-host" id="map-host">
           <svg id="world-map" viewBox="0 0 360 180" aria-label="世界地圖，點擊選擇地點" role="application" tabindex="0"></svg>
           <div id="leaflet-host" hidden></div>
-          <div class="map-crosshair" aria-hidden="true"></div>
+          <div class="map-controls" id="map-controls">
+            <button type="button" data-map-zoom="in" aria-label="放大">＋</button>
+            <button type="button" data-map-zoom="out" aria-label="縮小">－</button>
+            <button type="button" data-map-zoom="reset" aria-label="重設縮放">⟲</button>
+          </div>
+          <div class="map-pin" id="map-pin" hidden aria-hidden="true"></div>
         </div>
-        <p class="muted map-credit" id="map-credit">Natural Earth 資料（公眾領域）</p>
+        <p class="muted map-credit" id="map-credit">&copy; OpenStreetMap contributors</p>
 
         <div class="coord-grid">
           <label>緯度<input id="in-lat" type="number" step="0.0001" min="-90" max="90" inputmode="decimal" /></label>
@@ -204,30 +229,34 @@
         </button>
       </form>
       <div class="dialog-body">
-        <h3>評分權重（加權模式）</h3>
-        <label class="slider-field"><span>高度 <output id="out-w-alt">0.40</output></span><input id="w-alt" type="range" min="0" max="1" step="0.05" value="0.4" /></label>
-        <label class="slider-field"><span>星等 <output id="out-w-mag">0.30</output></span><input id="w-mag" type="range" min="0" max="1" step="0.05" value="0.3" /></label>
-        <label class="slider-field"><span>表面亮度 <output id="out-w-sb">0.10</output></span><input id="w-sb" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
-        <label class="slider-field"><span>目標大小 <output id="out-w-size">0.10</output></span><input id="w-size" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
-        <label class="slider-field"><span>月亮干擾 <output id="out-w-moon">0.10</output></span><input id="w-moon" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+        <details class="filter-group" open>
+          <summary>評分權重（加權模式）</summary>
+          <label class="slider-field"><span>高度 <output id="out-w-alt">0.40</output></span><input id="w-alt" type="range" min="0" max="1" step="0.05" value="0.4" /></label>
+          <label class="slider-field"><span>星等 <output id="out-w-mag">0.30</output></span><input id="w-mag" type="range" min="0" max="1" step="0.05" value="0.3" /></label>
+          <label class="slider-field"><span>表面亮度 <output id="out-w-sb">0.10</output></span><input id="w-sb" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+          <label class="slider-field"><span>目標大小 <output id="out-w-size">0.10</output></span><input id="w-size" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+          <label class="slider-field"><span>月亮干擾 <output id="out-w-moon">0.10</output></span><input id="w-moon" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+        </details>
 
-        <h3>嚴格模式門檻</h3>
-        <label class="slider-field"><span>最低高度 <output id="out-strict-alt">30°</output></span><input id="strict-alt" type="range" min="10" max="70" step="5" value="30" /></label>
-        <label class="slider-field"><span>最暗星等 <output id="out-strict-mag">11</output></span><input id="strict-mag" type="range" min="7" max="13" step="0.5" value="11" /></label>
-        <label class="slider-field"><span>月亮懲罰上限 <output id="out-strict-moon">2.0</output></span><input id="strict-moon" type="range" min="0" max="10" step="0.5" value="2" /></label>
+        <details class="filter-group">
+          <summary>嚴格模式門檻</summary>
+          <label class="slider-field"><span>最低高度 <output id="out-strict-alt">30°</output></span><input id="strict-alt" type="range" min="10" max="70" step="5" value="30" /></label>
+          <label class="slider-field"><span>最暗星等 <output id="out-strict-mag">11</output></span><input id="strict-mag" type="range" min="7" max="13" step="0.5" value="11" /></label>
+          <label class="slider-field"><span>月亮懲罰上限 <output id="out-strict-moon">2.0</output></span><input id="strict-moon" type="range" min="0" max="10" step="0.5" value="2" /></label>
+        </details>
 
-        <h3>望遠鏡視野</h3>
-        <label class="slider-field"><span>水平視野 <output id="out-fov">1.5°</output></span><input id="fov" type="range" min="0.2" max="6" step="0.1" value="1.5" /></label>
-
-        <h3>星圖圖層</h3>
-        <div class="check-row">
-          <label><input id="layer-constellations" type="checkbox" checked /> 星座線</label>
-          <label><input id="layer-milkyway" type="checkbox" checked /> 銀河</label>
-          <label><input id="layer-planets" type="checkbox" checked /> 行星</label>
-          <label><input id="layer-dso" type="checkbox" checked /> DSO 標記</label>
-          <label><input id="layer-labels" type="checkbox" checked /> 標籤</label>
-          <label><input id="layer-grid" type="checkbox" checked /> 高度環</label>
-        </div>
+        <details class="filter-group">
+          <summary>望遠鏡與星圖</summary>
+          <label class="slider-field"><span>水平視野 <output id="out-fov">1.5°</output></span><input id="fov" type="range" min="0.2" max="6" step="0.1" value="1.5" /></label>
+          <div class="check-row">
+            <label><input id="layer-constellations" type="checkbox" checked /> 星座線</label>
+            <label><input id="layer-milkyway" type="checkbox" checked /> 銀河</label>
+            <label><input id="layer-planets" type="checkbox" checked /> 行星</label>
+            <label><input id="layer-dso" type="checkbox" checked /> DSO 標記</label>
+            <label><input id="layer-labels" type="checkbox" checked /> 標籤</label>
+            <label><input id="layer-grid" type="checkbox" checked /> 高度環</label>
+          </div>
+        </details>
 
         <button id="btn-reset-settings" class="chip" type="button">重設預設</button>
       </div>

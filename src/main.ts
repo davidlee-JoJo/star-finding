@@ -1,6 +1,7 @@
 import type {
   Constellations,
   Dso,
+  Filters,
   ObservingLocation,
   ScoreMode,
   Settings,
@@ -11,7 +12,7 @@ import type {
   WorldMap,
 } from './core/types';
 import { Store } from './core/store';
-import { evaluateTargets, isNightTheme } from './core/score';
+import { DEFAULT_FILTERS, evaluateTargets, isNightTheme } from './core/score';
 import { computeNightWindow, todayISO, type NightWindow } from './core/night';
 import { moonPosition, planets, sunPosition } from './core/astro';
 import { compassLabel, formatClock } from './core/math';
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
     filters: store.get().filters,
     onChange: (filters) => {
       store.setFilters(filters);
+      updateFilterBadge(filters);
       refresh();
     },
   });
@@ -112,6 +114,7 @@ async function main(): Promise<void> {
     onFilters: (filters) => {
       store.setFilters(filters);
       filterPanel.setFilters(filters);
+      updateFilterBadge(filters);
       refresh();
     },
   });
@@ -165,6 +168,21 @@ async function main(): Promise<void> {
     label.textContent = `${location.name} · ${location.lat.toFixed(2)}, ${location.lon.toFixed(2)}`;
   }
 
+  function updateFilterBadge(filters: Filters): void {
+    const badge = $('#filter-count');
+    const active =
+      (filters.types.length ? 1 : 0) +
+      (filters.minAlt !== DEFAULT_FILTERS.minAlt ? 1 : 0) +
+      (filters.maxMag !== DEFAULT_FILTERS.maxMag ? 1 : 0) +
+      (filters.maxSb !== DEFAULT_FILTERS.maxSb ? 1 : 0) +
+      (filters.minSizeRatio !== DEFAULT_FILTERS.minSizeRatio ? 1 : 0) +
+      (filters.maxMoon !== DEFAULT_FILTERS.maxMoon ? 1 : 0) +
+      (filters.onlyMessier ? 1 : 0) +
+      (filters.onlyVisible !== DEFAULT_FILTERS.onlyVisible ? 1 : 0);
+    badge.hidden = active === 0;
+    badge.textContent = String(active);
+  }
+
   function rebuildNight(): void {
     nightWindow = computeNightWindow(dateInput.value, currentLocation());
     timeline.setWindow(nightWindow);
@@ -211,6 +229,7 @@ async function main(): Promise<void> {
     $('#sky-readout').textContent =
       `${formatClock(minutes)} · 太陽 ${conditions.sunAlt.toFixed(0)}° · 月亮 ${conditions.moonAlt.toFixed(0)}° ` +
       `${compassLabel(conditions.moonAz)} · 可見 ${visibleCount}`;
+    $('#list-count').textContent = String(items.length);
 
     updateSky();
   }
@@ -415,6 +434,7 @@ async function main(): Promise<void> {
   });
 
   updateLocationLabel();
+  updateFilterBadge(store.get().filters);
   syncModeButtons();
   resetView(store.get().skyView);
   rebuildNight();

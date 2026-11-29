@@ -6,10 +6,23 @@ const srcData = path.join(root, 'src', 'data');
 const publicData = path.join(root, 'public', 'data');
 
 fs.mkdirSync(publicData, { recursive: true });
+
+// The browser build only needs stars bright enough to be visible on a night
+// chart. Trimming here keeps the first load under ~100 KB instead of ~320 KB.
+const STAR_LIMIT = 4.9;
+
 for (const file of fs.readdirSync(srcData)) {
   if (!file.endsWith('.json')) continue;
-  fs.copyFileSync(path.join(srcData, file), path.join(publicData, file));
-  console.log(`copied ${file}`);
+  const from = path.join(srcData, file);
+  const to = path.join(publicData, file);
+  if (file === 'stars.json') {
+    const stars = JSON.parse(fs.readFileSync(from, 'utf8')).filter((star) => star.mag <= STAR_LIMIT);
+    fs.writeFileSync(to, JSON.stringify(stars));
+    console.log(`copied ${file} (trimmed to ${stars.length} stars)`);
+  } else {
+    fs.copyFileSync(from, to);
+    console.log(`copied ${file}`);
+  }
 }
 
 for (const file of ['icon.svg']) {

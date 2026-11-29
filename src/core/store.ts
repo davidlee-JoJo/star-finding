@@ -90,7 +90,7 @@ function load(): PersistedState {
     settings: clone(DEFAULT_SETTINGS),
     filters: clone(DEFAULT_FILTERS),
     skyView: 'allsky',
-    mapMode: 'svg',
+    mapMode: 'leaflet',
     listTab: 'dso',
   };
   try {
@@ -102,7 +102,7 @@ function load(): PersistedState {
       settings: sanitizeSettings(parsed.settings),
       filters: sanitizeFilters(parsed.filters),
       skyView: parsed.skyView === 'window' ? 'window' : 'allsky',
-      mapMode: parsed.mapMode === 'leaflet' ? 'leaflet' : 'svg',
+      mapMode: parsed.mapMode === 'svg' ? 'svg' : 'leaflet',
       listTab: parsed.listTab === 'solar' ? 'solar' : 'dso',
     };
   } catch {
