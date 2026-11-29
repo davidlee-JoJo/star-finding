@@ -217,7 +217,9 @@ export class DsoList {
       if (photo) {
         const figure = document.createElement('img');
         figure.className = 'dso-thumb';
-        figure.src = photo.thumb;
+        // Prefer the copy bundled with the site; fall back to the Commons
+        // thumbnail only if that file is missing.
+        figure.src = photo.local || photo.thumb;
         figure.alt = '';
         figure.loading = 'lazy';
         figure.decoding = 'async';

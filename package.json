@@ -14,7 +14,8 @@
     "check:interaction": "node scripts/interaction-check.mjs",
     "check:filters": "node scripts/filter-check.mjs",
     "check:status": "node scripts/status-check.mjs",
-    "fetch-photos": "node scripts/fetch-photos.cjs"
+    "fetch-photos": "node scripts/fetch-photos.cjs",
+    "fetch-thumbs": "node scripts/download-thumbs.cjs"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19"

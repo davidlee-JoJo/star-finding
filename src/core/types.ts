@@ -26,6 +26,7 @@ export interface Dso {
 export interface DsoPhoto {
   title: string;
   thumb: string;
+  local: string;
   page: string;
   license: string;
   artist: string;
