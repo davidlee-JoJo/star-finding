@@ -88,6 +88,12 @@ async function main(): Promise<void> {
       if (window.matchMedia('(width < 56rem)').matches) setDrawerOpen(false);
     },
     onStatus: () => {},
+    photoFor: (id) => dsos.find((item) => item.id === id)?.photo ?? null,
+    aliasesFor: (id) => {
+      const item = dsos.find((dso) => dso.id === id);
+      if (!item) return [];
+      return [...item.aliases, ...item.common];
+    },
   });
 
   const solarTable = new SolarTable({

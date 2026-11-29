@@ -13,6 +13,7 @@
 - **即時角度條**：星圖與時間軸之間固定顯示目前視線方位、仰角、視野，游標所在位置的仰角與方位，以及選取目標的座標。
 - **時間軸**：日落前一小時至日出後一小時，依太陽高度繪出暮光色帶，可播放。
 - **目標清單**：Messier 104 個（OpenNGC 未收錄 M24、M25、M40、M45、M73、M102）與 V 星等 11 以下的 NGC 702 個。點選任一列會把星圖對準該目標並高亮：3D 視圖轉向該方位，圓盤把目標移到正中央。手機版清單收在右側抽屜，預設收起，星圖佔滿整個畫面；點選目標後抽屜自動收起，直接看到星圖上的位置。
+- **目標縮圖與別名**：全部 104 個 Messier 天體附實際拍攝縮圖（來自 Wikimedia Commons，僅採用公眾領域或 CC 授權），NGC 目標若無合適圖則留白。136 個目標附中文與英文別名，例如「仙女座星系 · Andromeda Galaxy」，搜尋時中英文皆可命中。
 - **兩種評分模式**：
   - 加權：高度 45%、星等 35%、表面亮度 10%、目標大小 10%（權重可調）。月亮不列入計分。
   - 嚴格：先硬性排除（高度 < 30°、星等 > 11），再依高度與星等排序。
@@ -64,8 +65,11 @@ npm.cmd run preview
 | 恆星（mag ≤ 6） | [d3-celestial](https://github.com/ofrohn/d3-celestial) `stars.6.json` | BSD 3-Clause |
 | 銀河 | [d3-celestial](https://github.com/ofrohn/d3-celestial) `mw.json` | BSD 3-Clause |
 | 星座連線與邊界 | [Stellarium](https://github.com/Stellarium/stellarium) `modern_st` | CC BY-SA |
+| 目標縮圖 | [Wikimedia Commons](https://commons.wikimedia.org/)（僅公眾領域與 CC 授權） | 各圖依其授權 |
 | 地圖圖磚 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL |
 | 天文計算 | [astronomy-engine](https://github.com/cosinekitty/astronomy) | MIT |
+
+縮圖檔名、授權與作者記錄在 `src/data/photos.json`，每筆都保留原始 Commons 頁面連結。要更新縮圖請執行 `node scripts/fetch-photos.cjs`，再跑 `node scripts/prepare-public.cjs`。
 
 ## 瀏覽器支援
 

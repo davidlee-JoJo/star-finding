@@ -13,7 +13,13 @@ const STAR_LIMIT = 4.9;
 
 // worldmap.json only fed the offline SVG map, which the location dialog no
 // longer uses. Skipping it keeps a needless 33 KB out of the deploy.
-const SKIP = new Set(['worldmap.json']);
+// photos.json and aliases.json are folded into dso.json below, so they are not
+// copied separately.
+const SKIP = new Set(['worldmap.json', 'photos.json', 'aliases.json']);
+
+function readJson(name) {
+  return JSON.parse(fs.readFileSync(path.join(srcData, name), 'utf8'));
+}
 
 for (const file of fs.readdirSync(srcData)) {
   if (!file.endsWith('.json')) continue;
@@ -24,6 +30,21 @@ for (const file of fs.readdirSync(srcData)) {
     const stars = JSON.parse(fs.readFileSync(from, 'utf8')).filter((star) => star.mag <= STAR_LIMIT);
     fs.writeFileSync(to, JSON.stringify(stars));
     console.log(`copied ${file} (trimmed to ${stars.length} stars)`);
+  } else if (file === 'dso.json') {
+    const dsos = JSON.parse(fs.readFileSync(from, 'utf8'));
+    const photos = readJson('photos.json');
+    const aliases = readJson('aliases.json');
+    let withPhoto = 0;
+    let withAlias = 0;
+    const merged = dsos.map((dso) => {
+      const photo = photos[dso.label] ?? null;
+      const names = aliases[dso.id] ?? [];
+      if (photo) withPhoto += 1;
+      if (names.length) withAlias += 1;
+      return { ...dso, aliases: names, photo };
+    });
+    fs.writeFileSync(to, JSON.stringify(merged));
+    console.log(`copied ${file} (${withPhoto} photos, ${withAlias} with Chinese aliases)`);
   } else {
     fs.copyFileSync(from, to);
     console.log(`copied ${file}`);

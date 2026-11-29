@@ -791,6 +791,50 @@ tbody tr.is-active th {
   background: var(--surface-hover);
 }
 
+/* ---------- target thumbnails and names ---------- */
+
+.name-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-inline-size: 0;
+}
+
+.dso-thumb {
+  flex-shrink: 0;
+  inline-size: 44px;
+  block-size: 44px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+}
+
+tbody tr:hover .dso-thumb,
+tbody tr.is-active .dso-thumb {
+  border-color: var(--border-strong);
+}
+
+.name-text {
+  display: grid;
+  gap: 0.05rem;
+  min-inline-size: 0;
+  text-align: start;
+}
+
+.name-primary {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.name-alias {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--fg-dim);
+  white-space: normal;
+  line-height: 1.25;
+}
+
 td.num,
 th.num {
   text-align: end;
@@ -1351,11 +1395,20 @@ button.primary[aria-disabled='true'] {
 
   tbody th {
     position: static;
-    grid-column: 1;
-    padding: 0 0 0.15rem;
+    grid-column: 1 / -1;
+    padding: 0 0 0.2rem;
     font-size: 0.88rem;
     background: transparent;
     border: 0;
+  }
+
+  .dso-thumb {
+    inline-size: 40px;
+    block-size: 40px;
+  }
+
+  .name-alias {
+    font-size: 0.66rem;
   }
 
   tbody td {

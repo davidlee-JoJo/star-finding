@@ -1,4 +1,4 @@
-import type { DsoType, Filters, ScoredDso, SolarBody } from '../core/types';
+import type { DsoPhoto, DsoType, Filters, ScoredDso, SolarBody } from '../core/types';
 import { compassLabel, formatClock } from '../core/math';
 import { moonPhaseName } from '../core/astro';
 
@@ -45,6 +45,8 @@ export interface ListOptions {
   search: HTMLInputElement;
   onSelect: (dsoId: string) => void;
   onStatus: (message: string) => void;
+  photoFor: (dsoId: string) => DsoPhoto | null;
+  aliasesFor: (dsoId: string) => string[];
 }
 
 const COLLATOR = new Intl.Collator('zh-Hant', { numeric: true, sensitivity: 'base' });
@@ -147,7 +149,8 @@ export class DsoList {
     const models: RowModel[] = [];
     this.items.forEach((item, index) => {
       if (this.query) {
-        const haystack = `${item.dso.label} ${item.dso.id} ${item.dso.common.join(' ')} ${item.dso.con}`.toLowerCase();
+        const haystack = `${item.dso.label} ${item.dso.id} ${item.dso.common.join(' ')} ${item.dso.aliases.join(' ')} ${item.dso.con}`
+          .toLowerCase();
         if (!haystack.includes(this.query)) return;
       }
       models.push({
@@ -208,7 +211,39 @@ export class DsoList {
 
       const nameCell = document.createElement('th');
       nameCell.scope = 'row';
-      nameCell.textContent = model.name;
+      nameCell.className = 'name-cell';
+
+      const photo = this.options.photoFor(model.dsoId);
+      if (photo) {
+        const figure = document.createElement('img');
+        figure.className = 'dso-thumb';
+        figure.src = photo.thumb;
+        figure.alt = '';
+        figure.loading = 'lazy';
+        figure.decoding = 'async';
+        figure.width = 44;
+        figure.height = 44;
+        figure.referrerPolicy = 'no-referrer';
+        nameCell.appendChild(figure);
+      }
+
+      const text = document.createElement('span');
+      text.className = 'name-text';
+
+      const primary = document.createElement('span');
+      primary.className = 'name-primary';
+      primary.textContent = model.name;
+      text.appendChild(primary);
+
+      const names = this.options.aliasesFor(model.dsoId);
+      if (names.length) {
+        const alias = document.createElement('span');
+        alias.className = 'name-alias';
+        alias.textContent = names.join(' · ');
+        text.appendChild(alias);
+      }
+
+      nameCell.appendChild(text);
       row.appendChild(nameCell);
 
       const typeCell = document.createElement('td');

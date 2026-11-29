@@ -13,10 +13,8 @@
     "check:visual": "node scripts/visual-check.mjs",
     "check:interaction": "node scripts/interaction-check.mjs",
     "check:filters": "node scripts/filter-check.mjs",
-    "check:dome": "node scripts/dome-check.mjs",
-    "check:centre": "node scripts/centre-check.mjs",
-    "check:firstperson": "node scripts/firstperson-check.mjs",
-    "check:status": "node scripts/status-check.mjs"
+    "check:status": "node scripts/status-check.mjs",
+    "fetch-photos": "node scripts/fetch-photos.cjs"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19"

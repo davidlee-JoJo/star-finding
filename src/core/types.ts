@@ -19,6 +19,16 @@ export interface Dso {
   sb: number | null;
   con: string;
   common: string[];
+  aliases: string[];
+  photo: DsoPhoto | null;
+}
+
+export interface DsoPhoto {
+  title: string;
+  thumb: string;
+  page: string;
+  license: string;
+  artist: string;
 }
 
 export interface Star {
