@@ -6,9 +6,9 @@
 
 ## 功能
 
-- **地點**：瀏覽器定位、OpenStreetMap 詳細地圖（預設）、內建世界地圖（離線備援）、手動輸入座標。
+- **地點**：瀏覽器定位、OpenStreetMap 地圖點選、手動輸入座標。
 - **星圖**：兩種視圖，可拖曳、滾輪或雙指縮放、點擊天體。
-  - **3D 天頂**（預設）：站在地面往上看的第一人稱視角。拖曳方向與滑鼠移動相反（往左拖視角往左轉、往上拖視角往上抬）。地平線是一條橫線並標有方位，另有每 15° 一條的高度圈與方位線，30° 倍數加粗，天頂有標記。
+  - **3D 天頂**（預設）：站在地面往上看的第一人稱視角。拖曳方向與滑鼠移動相反（往左拖視角往左轉、往上拖視角往上抬）。地平線是一條橫線，每 15° 一個刻度、八方位名稱，30° 倍數另標方位度數；另有每 15° 一條的高度圈與方位線，30° 倍數加粗，天頂有標記。
   - **圓盤**：北在上、東在右、南在下、西在左的極投影全天圖。外圈有每 10° 一刻度的方位環與每 30° 的度數標籤，盤內有每 15° 的高度圈與方位線，四方位名稱標在盤內。
 - **即時角度條**：星圖與時間軸之間固定顯示目前視線方位、仰角、視野，游標所在位置的仰角與方位，以及選取目標的座標。
 - **時間軸**：日落前一小時至日出後一小時，依太陽高度繪出暮光色帶，可播放。
@@ -64,7 +64,6 @@ npm.cmd run preview
 | 恆星（mag ≤ 6） | [d3-celestial](https://github.com/ofrohn/d3-celestial) `stars.6.json` | BSD 3-Clause |
 | 銀河 | [d3-celestial](https://github.com/ofrohn/d3-celestial) `mw.json` | BSD 3-Clause |
 | 星座連線與邊界 | [Stellarium](https://github.com/Stellarium/stellarium) `modern_st` | CC BY-SA |
-| 世界地圖 | [Natural Earth](https://www.naturalearthdata.com/) 1:110m | 公眾領域 |
 | 地圖圖磚 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL |
 | 天文計算 | [astronomy-engine](https://github.com/cosinekitty/astronomy) | MIT |
 

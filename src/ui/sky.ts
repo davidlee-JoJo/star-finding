@@ -356,22 +356,23 @@ export class SkyRenderer {
   }
 
   /**
-   * Draws the horizon as a line across the view, with compass marks every 45°
-   * placed on it. When the view is tilted up the line moves toward the bottom
-   * edge, and it disappears once the horizon is out of frame.
+   * Draws the horizon as a line across the view with a mark every 15°, a
+   * compass name on the eight principal directions, and the azimuth in degrees
+   * on every 30° mark. When the view is tilted up the line moves toward the
+   * bottom edge, and it disappears once the horizon is out of frame.
    */
   private drawDomeHorizon(view: DomeView, lineColor: string, labelColor: string): void {
     const { ctx, width, height } = this;
-    const marks: [number, string][] = [
-      [0, '北'],
-      [45, '東北'],
-      [90, '東'],
-      [135, '東南'],
-      [180, '南'],
-      [225, '西南'],
-      [270, '西'],
-      [315, '西北'],
-    ];
+    const cardinalNames: Record<number, string> = {
+      0: '北',
+      45: '東北',
+      90: '東',
+      135: '東南',
+      180: '南',
+      225: '西南',
+      270: '西',
+      315: '西北',
+    };
 
     // Build the horizon polyline, splitting it wherever it leaves the frame.
     const runs: { x: number; y: number }[][] = [];
@@ -422,24 +423,39 @@ export class SkyRenderer {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    for (const [az, label] of marks) {
+    for (let az = 0; az < 360; az += 15) {
       const atHorizon = domeProject(0, az, view, width, height);
       if (!atHorizon.visible || atHorizon.y < -20 || atHorizon.y > height + 20) continue;
       if (atHorizon.x < -40 || atHorizon.x > width + 40) continue;
 
+      const cardinal = cardinalNames[az];
       const major = az % 90 === 0;
+      const degreeLabel = az % 30 === 0;
+
+      // Tick: longest on the four compass points, medium on 30° marks.
+      const tickLength = major ? 13 : degreeLabel ? 9 : 5;
       ctx.strokeStyle = lineColor;
-      ctx.globalAlpha = major ? 0.95 : 0.6;
+      ctx.globalAlpha = major ? 0.95 : degreeLabel ? 0.8 : 0.5;
       ctx.lineWidth = major ? 2 : 1;
       ctx.beginPath();
-      ctx.moveTo(atHorizon.x, atHorizon.y - (major ? 12 : 7));
+      ctx.moveTo(atHorizon.x, atHorizon.y - tickLength);
       ctx.lineTo(atHorizon.x, atHorizon.y);
       ctx.stroke();
 
-      ctx.globalAlpha = major ? 1 : 0.75;
-      ctx.fillStyle = major ? labelColor : cssVar('--fg-dim', '#6a7794');
-      ctx.font = major ? '600 13px ui-sans-serif, system-ui, sans-serif' : '11px ui-sans-serif, system-ui, sans-serif';
-      ctx.fillText(label, atHorizon.x, atHorizon.y - (major ? 16 : 11));
+      if (cardinal) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = labelColor;
+        ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillText(cardinal, atHorizon.x, atHorizon.y - 17);
+        ctx.globalAlpha = 0.8;
+        ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillText(`${az}°`, atHorizon.x, atHorizon.y - 30);
+      } else if (degreeLabel) {
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = cssVar('--fg-dim', '#6a7794');
+        ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillText(`${az}°`, atHorizon.x, atHorizon.y - 13);
+      }
     }
     ctx.restore();
   }

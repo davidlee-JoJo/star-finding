@@ -1018,39 +1018,6 @@ button.primary[aria-disabled='true'] {
   touch-action: none;
 }
 
-#world-map {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  cursor: crosshair;
-  touch-action: none;
-}
-
-#world-map .land {
-  fill: var(--surface);
-  stroke: var(--border-strong);
-  stroke-width: 0.2;
-}
-
-#world-map .border {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 0.15;
-}
-
-#world-map .graticule {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 0.1;
-  opacity: 0.5;
-}
-
-#world-map .marker {
-  fill: var(--warn);
-  stroke: var(--bg);
-  stroke-width: 0.8;
-}
-
 #leaflet-host {
   inline-size: 100%;
   block-size: 100%;

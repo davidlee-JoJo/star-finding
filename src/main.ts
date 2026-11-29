@@ -9,7 +9,6 @@ import type {
   SolarBody,
   Star,
   ThemeMode,
-  WorldMap,
 } from './core/types';
 import { Store } from './core/store';
 import { DEFAULT_FILTERS, evaluateTargets, isNightTheme } from './core/score';
@@ -54,12 +53,11 @@ async function main(): Promise<void> {
   const loadingText = $('#loading-text');
 
   loadingText.textContent = '載入星表資料…';
-  const [stars, dsos, constellations, milkyway, world] = await Promise.all([
+  const [stars, dsos, constellations, milkyway] = await Promise.all([
     loadJson<Star[]>('./data/stars.json'),
     loadJson<Dso[]>('./data/dso.json'),
     loadJson<Constellations>('./data/constellations.json'),
     loadJson<number[][]>('./data/milkyway.json'),
-    loadJson<WorldMap>('./data/worldmap.json'),
   ]);
 
   const skyData: SkyData = { stars, dsos, constellations, milkyway };
@@ -126,10 +124,7 @@ async function main(): Promise<void> {
 
   const locationDialog = new LocationDialog({
     dialog: $<HTMLDialogElement>('#location-dialog') as HTMLDialogElement,
-    world,
     location: store.get().location,
-    initialMode: store.get().mapMode,
-    onMapMode: (mode) => store.setMapMode(mode),
     onChange: (location) => {
       store.setLocation(location);
       updateLocationLabel();

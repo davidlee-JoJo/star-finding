@@ -52,11 +52,6 @@ export interface Constellations {
   borders: ConstellationBorder[];
 }
 
-export interface WorldMap {
-  polygons: number[][];
-  lines: number[][];
-}
-
 export interface ObservingLocation {
   name: string;
   lat: number;
@@ -67,7 +62,6 @@ export interface ObservingLocation {
 export type ThemeMode = 'dark' | 'night' | 'system';
 export type ScoreMode = 'weighted' | 'strict';
 export type SkyView = 'dome' | 'allsky';
-export type MapMode = 'svg' | 'leaflet';
 export type ListTab = 'dso' | 'solar';
 
 export interface Weights {

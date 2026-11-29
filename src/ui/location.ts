@@ -1,22 +1,16 @@
-import type { Dso, ObservingLocation, WorldMap } from '../core/types';
-import type { MapController } from './map';
+import type { Dso, ObservingLocation } from '../core/types';
 import { formatCoordinate, MapControllerImpl } from './map';
 
 export interface LocationDialogOptions {
   dialog: HTMLDialogElement;
-  world: WorldMap;
   location: ObservingLocation;
   onChange: (location: ObservingLocation) => void;
-  onMapMode: (mode: 'svg' | 'leaflet') => void;
-  initialMode: 'svg' | 'leaflet';
 }
 
 export class LocationDialog {
   private options: LocationDialogOptions;
-  private controller: MapController | null = null;
+  private controller: MapControllerImpl | null = null;
   private draft: ObservingLocation;
-  private mode: 'svg' | 'leaflet';
-  private mapHost!: SVGSVGElement;
   private leafletHost!: HTMLElement;
   private credit!: HTMLElement;
   private latInput!: HTMLInputElement;
@@ -28,14 +22,12 @@ export class LocationDialog {
   constructor(options: LocationDialogOptions) {
     this.options = options;
     this.draft = { ...options.location };
-    this.mode = options.initialMode;
     this.query();
     this.bind();
   }
 
   private query(): void {
     const root = this.options.dialog;
-    this.mapHost = root.querySelector<SVGSVGElement>('#world-map')!;
     this.leafletHost = root.querySelector<HTMLElement>('#leaflet-host')!;
     this.credit = root.querySelector<HTMLElement>('#map-credit')!;
     this.latInput = root.querySelector<HTMLInputElement>('#in-lat')!;
@@ -69,30 +61,6 @@ export class LocationDialog {
           this.controller?.zoom(direction);
         }
       });
-    });
-
-    root.querySelectorAll<HTMLButtonElement>('[data-map-mode]').forEach((button) => {
-      button.addEventListener('click', async () => {
-        const mode = button.dataset.mapMode === 'leaflet' ? 'leaflet' : 'svg';
-        if (mode === this.mode) return;
-        this.mode = mode;
-        this.syncModeButtons();
-        this.options.onMapMode(mode);
-        await this.controller?.setMode(mode);
-        this.controller?.setLocation(this.draft.lat, this.draft.lon);
-      });
-    });
-
-    root.addEventListener('close', () => {
-      if (root.returnValue === 'cancel') return;
-    });
-
-    this.syncModeButtons();
-  }
-
-  private syncModeButtons(): void {
-    this.options.dialog.querySelectorAll<HTMLButtonElement>('[data-map-mode]').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.mapMode === this.mode));
     });
   }
 
@@ -155,14 +123,11 @@ export class LocationDialog {
     this.draft = { ...this.options.location };
     this.syncInputs();
     this.geoStatus.textContent = '';
-    this.syncModeButtons();
 
     if (!this.controller) {
       this.controller = new MapControllerImpl({
-        svgHost: this.mapHost,
         leafletHost: this.leafletHost,
         credit: this.credit,
-        world: this.options.world,
         location: this.draft,
         onPick: (lat, lon) => {
           this.draft = {
@@ -174,8 +139,8 @@ export class LocationDialog {
           this.syncInputs();
         },
       });
-      await this.controller.setMode(this.mode);
     }
+    this.controller.mount();
 
     this.options.dialog.showModal();
     this.controller.setLocation(this.draft.lat, this.draft.lon);

@@ -12,9 +12,6 @@ const SOURCES = {
   stars: 'https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/stars.6.json',
   constellations: 'https://raw.githubusercontent.com/Stellarium/stellarium/master/skycultures/modern_st/index.json',
   milkyway: 'https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/mw.json',
-  land: 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson',
-  borders:
-    'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_boundary_lines_land.geojson',
 };
 
 const DSO_TYPES = new Set(['G', 'OCl', 'GCl', 'PN', 'Neb', 'HII', 'Cl+N', 'RfN', 'SNR', 'EmN']);
@@ -253,33 +250,6 @@ function buildMilkyWay(json) {
   return rings;
 }
 
-function buildWorldMap(landJson, borderJson) {
-  const land = JSON.parse(landJson);
-  const borders = JSON.parse(borderJson);
-
-  const polygons = [];
-  for (const feature of land.features) {
-    const rings =
-      feature.geometry.type === 'Polygon' ? feature.geometry.coordinates : feature.geometry.coordinates.flat();
-    for (const ring of rings) {
-      const simplified = simplify(ring.map(([lon, lat]) => [round(lon, 1), round(lat, 1)]), 0.35);
-      if (simplified.length > 3) polygons.push(simplified.flat());
-    }
-  }
-
-  const lines = [];
-  for (const feature of borders.features) {
-    const geometry = feature.geometry;
-    const paths = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates;
-    for (const line of paths) {
-      const simplified = simplify(line.map(([lon, lat]) => [round(lon, 1), round(lat, 1)]), 0.4);
-      if (simplified.length > 2) lines.push(simplified.flat());
-    }
-  }
-
-  return { polygons, lines };
-}
-
 async function writeJson(name, value) {
   const file = path.join(dataDir, `${name}.json`);
   await fs.mkdir(dataDir, { recursive: true });
@@ -290,13 +260,11 @@ async function writeJson(name, value) {
 
 async function main() {
   console.log('Fetching source catalogues…');
-  const [openngc, starsJson, constellationJson, milkywayJson, landJson, borderJson] = await Promise.all([
+  const [openngc, starsJson, constellationJson, milkywayJson] = await Promise.all([
     readSource('openngc'),
     readSource('stars'),
     readSource('constellations'),
     readSource('milkyway'),
-    readSource('land'),
-    readSource('borders'),
   ]);
 
   console.log('Building data files…');
@@ -308,7 +276,6 @@ async function main() {
   await writeJson('dso', dso);
   await writeJson('constellations', constellations);
   await writeJson('milkyway', buildMilkyWay(milkywayJson));
-  await writeJson('worldmap', buildWorldMap(landJson, borderJson));
 
   const messier = dso.filter((d) => d.m).length;
   console.log(

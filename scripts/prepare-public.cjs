@@ -11,8 +11,13 @@ fs.mkdirSync(publicData, { recursive: true });
 // chart. Trimming here keeps the first load under ~100 KB instead of ~320 KB.
 const STAR_LIMIT = 4.9;
 
+// worldmap.json only fed the offline SVG map, which the location dialog no
+// longer uses. Skipping it keeps a needless 33 KB out of the deploy.
+const SKIP = new Set(['worldmap.json']);
+
 for (const file of fs.readdirSync(srcData)) {
   if (!file.endsWith('.json')) continue;
+  if (SKIP.has(file)) continue;
   const from = path.join(srcData, file);
   const to = path.join(publicData, file);
   if (file === 'stars.json') {
@@ -23,6 +28,12 @@ for (const file of fs.readdirSync(srcData)) {
     fs.copyFileSync(from, to);
     console.log(`copied ${file}`);
   }
+}
+
+const stale = path.join(publicData, 'worldmap.json');
+if (fs.existsSync(stale)) {
+  fs.rmSync(stale);
+  console.log('removed stale worldmap.json');
 }
 
 for (const file of ['icon.svg']) {

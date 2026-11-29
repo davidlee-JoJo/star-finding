@@ -2,7 +2,6 @@ import type {
   Filters,
   Layers,
   ListTab,
-  MapMode,
   ObservingLocation,
   ScoreMode,
   Settings,
@@ -25,7 +24,6 @@ export interface PersistedState {
   settings: Settings;
   filters: Filters;
   skyView: SkyView;
-  mapMode: MapMode;
   listTab: ListTab;
 }
 
@@ -90,7 +88,6 @@ function load(): PersistedState {
     settings: clone(DEFAULT_SETTINGS),
     filters: clone(DEFAULT_FILTERS),
     skyView: 'dome',
-    mapMode: 'leaflet',
     listTab: 'dso',
   };
   try {
@@ -102,7 +99,6 @@ function load(): PersistedState {
       settings: sanitizeSettings(parsed.settings),
       filters: sanitizeFilters(parsed.filters),
       skyView: parsed.skyView === 'allsky' ? 'allsky' : 'dome',
-      mapMode: parsed.mapMode === 'svg' ? 'svg' : 'leaflet',
       listTab: parsed.listTab === 'solar' ? 'solar' : 'dso',
     };
   } catch {
@@ -157,10 +153,6 @@ export class Store {
 
   setSkyView(view: SkyView): void {
     this.update({ skyView: view });
-  }
-
-  setMapMode(mode: MapMode): void {
-    this.update({ mapMode: mode });
   }
 
   setListTab(tab: ListTab): void {
