@@ -5,3 +5,5 @@ scripts/.cache/
 .DS_Store
 Thumbs.db
 .vite/
+
+shot-*.png
