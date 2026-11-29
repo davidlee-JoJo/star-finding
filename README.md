@@ -1,0 +1,78 @@
+# Star Finding
+
+夜間深空攝影的規劃工具。選擇觀測地點與日期後，網站會算出日落至日出的時段，讓你拖動時間軸即時查看當下的星空，並把 Messier 與亮 NGC 天體依「高度優先、星等次之、月亮干擾扣分」排序，方便安排當晚要拍哪些目標。
+
+線上版：<https://davidlee-JoJo.github.io/star-finding/>
+
+## 功能
+
+- **地點**：瀏覽器定位、內建世界地圖（SVG，離線可用）、OpenStreetMap 詳細地圖、手動輸入座標。
+- **星圖**：全天空圓盤投影與望遠鏡視窗兩種視圖，可拖曳平移、滾輪或雙指縮放、點擊天體。
+- **時間軸**：日落前一小時至日出後一小時，依太陽高度繪出暮光色帶，可播放。
+- **目標清單**：Messier 104 個（OpenNGC 未收錄 M24、M25、M40、M45、M73、M102）與 V 星等 11 以下的 NGC 702 個。
+- **兩種評分模式**：
+  - 加權：高度 40%、星等 30%、表面亮度 10%、目標大小 10%、月亮干擾 10%（權重可調）。
+  - 嚴格：先硬性排除（高度 < 30°、星等 > 11、月亮懲罰 > 2），再依高度與星等排序。
+- **太陽系**：太陽、月球與七顆行星的星等、高度、方位、視直徑、相位。
+- **主題**：深色、天文夜間（暗紅低亮度，保護暗適應）、跟隨系統。
+
+## 評分公式
+
+加權模式下，每個項目先換算成 0–100 分：
+
+```
+S_alt  = clamp((高度 − 10°) / 70°, 0, 1) × 100     高度 ≤ 10° 直接 0 分
+S_mag  = clamp((13 − 星等) / 9, 0, 1) × 100
+S_sb   = clamp((24 − 表面亮度) / 6, 0, 1) × 100     無表面亮度時取 60
+S_size = clamp(目標大小 / 視野, 0, 1) × 100
+S_moon = 100 / (1 + 月亮懲罰)
+總分   = Σ(權重 × 分數) / Σ權重
+```
+
+月亮懲罰：
+
+```
+moonImpact   = 10^(−0.4 × (月亮星等 − 22.5))
+heightFactor = 月亮在地平線下時為 0，否則 1 + 0.5 × sin(月亮高度)
+proximity    = 1 + 3 × exp(−與月亮角距 / 20°)
+懲罰         = moonImpact × 月相照亮比例 × heightFactor × proximity
+```
+
+## 本機開發
+
+需要 Node 22 以上。Windows PowerShell 若封鎖 `npm.ps1`，請改用 `npm.cmd`。
+
+```sh
+npm.cmd install
+npm.cmd run fetch-data     # 下載星表並產生 src/data 與 public/data
+npm.cmd run dev            # http://localhost:5173
+npm.cmd run typecheck
+npm.cmd run build          # 輸出 dist/
+npm.cmd run preview
+```
+
+`npm run fetch-data` 會把原始檔快取到 `scripts/.cache/`（不進版控），重跑時若快取存在就不重新下載。`scripts/validate-data.mjs` 可檢查座標範圍、Messier 缺漏與星座連線完整性。
+
+## 部署
+
+推送到 `main` 分支後，GitHub Actions（`.github/workflows/deploy.yml`）會執行型別檢查、建置並發佈到 GitHub Pages。首次部署需在儲存庫 Settings → Pages 將來源設為 GitHub Actions。
+
+`vite.config.ts` 使用 `base: './'`，因此同時適用於 `/<repo>/` 子路徑與自訂網域。
+
+定位功能需要安全來源（HTTPS 或 localhost），GitHub Pages 預設提供 HTTPS。
+
+## 資料來源與授權
+
+| 資料 | 來源 | 授權 |
+| --- | --- | --- |
+| 深空天體 | [OpenNGC](https://github.com/mattiaverga/OpenNGC) | CC BY-SA 4.0 |
+| 恆星（mag ≤ 6） | [d3-celestial](https://github.com/ofrohn/d3-celestial) `stars.6.json` | BSD 3-Clause |
+| 銀河 | [d3-celestial](https://github.com/ofrohn/d3-celestial) `mw.json` | BSD 3-Clause |
+| 星座連線與邊界 | [Stellarium](https://github.com/Stellarium/stellarium) `modern_st` | CC BY-SA |
+| 世界地圖 | [Natural Earth](https://www.naturalearthdata.com/) 1:110m | 公眾領域 |
+| 地圖圖磚 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL |
+| 天文計算 | [astronomy-engine](https://github.com/cosinekitty/astronomy) | MIT |
+
+## 瀏覽器支援
+
+以現代瀏覽器為目標（Chrome/Edge 123+、Firefox 120+、Safari 17.5+），使用 container queries、`dvh`、`color-scheme` 與 `light-dark()`。不支援的瀏覽器會退化為可讀的版面，定位與地圖仍可透過手動輸入座標使用。

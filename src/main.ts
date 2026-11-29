@@ -1,0 +1,447 @@
+import type {
+  Constellations,
+  Dso,
+  ObservingLocation,
+  ScoreMode,
+  Settings,
+  SkyView,
+  SolarBody,
+  Star,
+  ThemeMode,
+  WorldMap,
+} from './core/types';
+import { Store } from './core/store';
+import { evaluateTargets, isNightTheme } from './core/score';
+import { computeNightWindow, todayISO, type NightWindow } from './core/night';
+import { moonPosition, planets, sunPosition } from './core/astro';
+import { compassLabel, formatClock } from './core/math';
+import { SkyRenderer, type SkyData } from './ui/sky';
+import type { ViewState } from './ui/projection';
+import { Timeline } from './ui/timeline';
+import { DsoList, SolarTable } from './ui/list';
+import { LocationDialog } from './ui/location';
+import { FilterPanel, SettingsDialog } from './ui/settings';
+import { applyTheme, watchSystemTheme } from './ui/theme';
+
+const store = new Store();
+
+async function loadJson<T>(path: string): Promise<T> {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return (await response.json()) as T;
+}
+
+function $<T extends HTMLElement = HTMLElement>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing element ${selector}`);
+  return element;
+}
+
+function setPressed(selector: string, attribute: string, value: string): void {
+  document.querySelectorAll<HTMLButtonElement>(selector).forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset[attribute] === value));
+  });
+}
+
+async function main(): Promise<void> {
+  const loading = $('#loading');
+  const loadingText = $('#loading-text');
+
+  loadingText.textContent = '載入星表資料…';
+  const [stars, dsos, constellations, milkyway, world] = await Promise.all([
+    loadJson<Star[]>('./data/stars.json'),
+    loadJson<Dso[]>('./data/dso.json'),
+    loadJson<Constellations>('./data/constellations.json'),
+    loadJson<number[][]>('./data/milkyway.json'),
+    loadJson<WorldMap>('./data/worldmap.json'),
+  ]);
+
+  const skyData: SkyData = { stars, dsos, constellations, milkyway };
+
+  const state = store.get();
+  applyTheme(state.settings.theme);
+  watchSystemTheme(() => {
+    if (store.get().settings.theme === 'system') applyTheme('system');
+  });
+
+  const dateInput = $<HTMLInputElement>('#date-input') as HTMLInputElement;
+  dateInput.value = todayISO();
+
+  const renderer = new SkyRenderer($<HTMLCanvasElement>('#sky-canvas') as HTMLCanvasElement);
+  renderer.setData(skyData);
+
+  const list = new DsoList({
+    table: $<HTMLTableElement>('#dso-table') as HTMLTableElement,
+    tbody: $<HTMLTableSectionElement>('#dso-tbody') as HTMLTableSectionElement,
+    empty: $('#dso-empty'),
+    wrapper: $('#dso-wrapper'),
+    status: $('#sort-status'),
+    search: $<HTMLInputElement>('#search-input') as HTMLInputElement,
+    onSelect: (id) => {
+      list.setActive(id);
+      updateSky();
+    },
+    onStatus: () => {},
+  });
+
+  const solarTable = new SolarTable({
+    tbody: $<HTMLTableSectionElement>('#solar-tbody') as HTMLTableSectionElement,
+    wrapper: $('#solar-wrapper'),
+    readout: $('#solar-caption'),
+  });
+
+  const filterPanel = new FilterPanel({
+    form: $<HTMLFormElement>('#filters') as HTMLFormElement,
+    filters: store.get().filters,
+    onChange: (filters) => {
+      store.setFilters(filters);
+      refresh();
+    },
+  });
+
+  const settingsDialog = new SettingsDialog({
+    dialog: $<HTMLDialogElement>('#settings-dialog') as HTMLDialogElement,
+    settings: store.get().settings,
+    filters: store.get().filters,
+    onSettings: (settings) => {
+      store.setSettings(settings);
+      applyTheme(settings.theme);
+      syncModeButtons();
+      refresh();
+    },
+    onFilters: (filters) => {
+      store.setFilters(filters);
+      filterPanel.setFilters(filters);
+      refresh();
+    },
+  });
+
+  const locationDialog = new LocationDialog({
+    dialog: $<HTMLDialogElement>('#location-dialog') as HTMLDialogElement,
+    world,
+    location: store.get().location,
+    initialMode: store.get().mapMode,
+    onMapMode: (mode) => store.setMapMode(mode),
+    onChange: (location) => {
+      store.setLocation(location);
+      updateLocationLabel();
+      rebuildNight();
+      refresh();
+    },
+  });
+
+  const timeline = new Timeline({
+    window: computeNightWindow(dateInput.value, store.get().location),
+    slider: $<HTMLInputElement>('#time-slider') as HTMLInputElement,
+    band: $<HTMLCanvasElement>('#timeline-band') as HTMLCanvasElement,
+    labels: $('#timeline-labels'),
+    readout: $<HTMLOutputElement>('#time-readout') as HTMLOutputElement,
+    playButton: $('#btn-play') as HTMLButtonElement,
+    onTime: () => refresh(),
+    onPlayState: (playing) => {
+      document.body.classList.toggle('is-playing', playing);
+    },
+  });
+
+  let nightWindow: NightWindow = computeNightWindow(dateInput.value, store.get().location);
+  let viewState: ViewState = { kind: 'allsky', scale: 1, offsetX: 0, offsetY: 0 };
+  let highlighted: string | null = null;
+
+  function currentDate(): Date {
+    return timeline.currentDate();
+  }
+
+  function currentLocation(): ObservingLocation {
+    return store.get().location;
+  }
+
+  function currentSettings(): Settings {
+    return store.get().settings;
+  }
+
+  function updateLocationLabel(): void {
+    const location = currentLocation();
+    const label = $('#location-label');
+    label.textContent = `${location.name} · ${location.lat.toFixed(2)}, ${location.lon.toFixed(2)}`;
+  }
+
+  function rebuildNight(): void {
+    nightWindow = computeNightWindow(dateInput.value, currentLocation());
+    timeline.setWindow(nightWindow);
+    timeline.setValue(currentDate());
+  }
+
+  function updateSky(): void {
+    const date = currentDate();
+    const location = currentLocation();
+    const settings = currentSettings();
+    const solar = buildSolar(date, location);
+
+    renderer.setState({
+      date,
+      location,
+      view: store.get().skyView,
+      settings,
+      solar,
+      highlighted,
+      viewState,
+    });
+  }
+
+  function buildSolar(date: Date, location: ObservingLocation): SolarBody[] {
+    const bodies: SolarBody[] = [sunPosition(date, location), moonPosition(date, location), ...planets(date, location)];
+    return bodies;
+  }
+
+  function refresh(): void {
+    const date = currentDate();
+    const location = currentLocation();
+    const settings = currentSettings();
+    const filters = store.get().filters;
+
+    const { items, conditions } = evaluateTargets({ date, location, dsos, settings, filters });
+    list.setItems(items);
+    timeline.setConditions(conditions);
+
+    const solar = buildSolar(date, location);
+    solarTable.setBodies(solar, date, conditions.moonPhase);
+
+    const minutes = date.getHours() * 60 + date.getMinutes();
+    const visibleCount = items.filter((item) => item.alt > 0).length;
+    $('#sky-readout').textContent =
+      `${formatClock(minutes)} · 太陽 ${conditions.sunAlt.toFixed(0)}° · 月亮 ${conditions.moonAlt.toFixed(0)}° ` +
+      `${compassLabel(conditions.moonAz)} · 可見 ${visibleCount}`;
+
+    updateSky();
+  }
+
+  function syncModeButtons(): void {
+    const settings = currentSettings();
+    setPressed('[data-score-mode]', 'scoreMode', settings.scoreMode);
+    setPressed('[data-theme-mode]', 'themeMode', settings.theme);
+    setPressed('[data-sky-view]', 'skyView', store.get().skyView);
+    setPressed('[data-list-tab]', 'listTab', store.get().listTab);
+    const dsoTab = store.get().listTab === 'dso';
+    ($('#dso-wrapper') as HTMLElement).hidden = !dsoTab;
+    ($('#solar-wrapper') as HTMLElement).hidden = dsoTab;
+  }
+
+  // --- header controls ---
+  ($('#btn-location') as HTMLButtonElement).addEventListener('click', () => {
+    void locationDialog.open();
+  });
+  ($('#btn-settings') as HTMLButtonElement).addEventListener('click', () => settingsDialog.open());
+
+  dateInput.addEventListener('change', () => {
+    if (!dateInput.value) return;
+    rebuildNight();
+    refresh();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-score-mode]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const mode = (button.dataset.scoreMode === 'strict' ? 'strict' : 'weighted') as ScoreMode;
+      store.setScoreMode(mode);
+      syncModeButtons();
+      refresh();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-theme-mode]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const mode = (button.dataset.themeMode ?? 'dark') as ThemeMode;
+      store.setTheme(mode);
+      applyTheme(mode);
+      syncModeButtons();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-sky-view]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const view = (button.dataset.skyView === 'window' ? 'window' : 'allsky') as SkyView;
+      store.setSkyView(view);
+      resetView(view);
+      syncModeButtons();
+      updateSky();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-list-tab]').forEach((button) => {
+    button.addEventListener('click', () => {
+      store.setListTab(button.dataset.listTab === 'solar' ? 'solar' : 'dso');
+      syncModeButtons();
+    });
+  });
+
+  function resetView(view: SkyView): void {
+    if (view === 'window') {
+      const date = currentDate();
+      const location = currentLocation();
+      const moon = moonPosition(date, location);
+      viewState = {
+        kind: 'window',
+        centerAz: moon.az,
+        centerAlt: Math.max(15, Math.min(85, moon.alt)),
+        fov: currentSettings().fov,
+      };
+    } else {
+      viewState = { kind: 'allsky', scale: 1, offsetX: 0, offsetY: 0 };
+    }
+  }
+
+  // --- sky interaction ---
+  const canvas = $<HTMLCanvasElement>('#sky-canvas') as HTMLCanvasElement;
+  let dragging = false;
+  let pointerId: number | null = null;
+  let last = { x: 0, y: 0 };
+  let moved = false;
+  let pinchStart = 0;
+  let pinchScale = 1;
+  const pointers = new Map<number, { x: number; y: number }>();
+
+  canvas.addEventListener('pointerdown', (event) => {
+    canvas.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    moved = false;
+    if (pointers.size === 1) {
+      dragging = true;
+      pointerId = event.pointerId;
+      last = { x: event.clientX, y: event.clientY };
+      canvas.classList.add('dragging');
+    } else if (pointers.size === 2) {
+      pinchStart = pinchDistance();
+      pinchScale = viewState.kind === 'allsky' ? viewState.scale : viewState.kind === 'window' ? viewState.fov : 1;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (pointers.size === 2) {
+      const distance = pinchDistance();
+      if (pinchStart > 0) {
+        if (viewState.kind === 'allsky') {
+          viewState.scale = Math.max(0.6, Math.min(6, (pinchScale * distance) / pinchStart));
+        } else if (viewState.kind === 'window') {
+          viewState.fov = Math.max(0.2, Math.min(120, (pinchScale * pinchStart) / distance));
+        }
+        moved = true;
+        updateSky();
+      }
+      return;
+    }
+
+    if (!dragging || pointerId !== event.pointerId) return;
+    const dx = event.clientX - last.x;
+    const dy = event.clientY - last.y;
+    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    if (viewState.kind === 'allsky') {
+      viewState.offsetX += dx;
+      viewState.offsetY += dy;
+    } else {
+      const rect = canvas.getBoundingClientRect();
+      const scale = viewState.fov / rect.height;
+      viewState.centerAz = ((viewState.centerAz - dx * scale) % 360 + 360) % 360;
+      viewState.centerAlt = Math.max(-20, Math.min(90, viewState.centerAlt + dy * scale));
+    }
+    last = { x: event.clientX, y: event.clientY };
+    updateSky();
+  });
+
+  function endPointer(event: PointerEvent): void {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinchStart = 0;
+    if (pointers.size === 0) {
+      dragging = false;
+      canvas.classList.remove('dragging');
+      if (!moved) {
+        const rect = canvas.getBoundingClientRect();
+        const pick = renderer.pick(event.clientX - rect.left, event.clientY - rect.top);
+        if (pick.dso) {
+          highlighted = pick.dso.id;
+          list.setActive(pick.dso.id);
+          updateSky();
+        } else if (pick.solar) {
+          highlighted = null;
+          const tab = document.querySelector<HTMLButtonElement>('[data-list-tab="solar"]');
+          tab?.click();
+          updateSky();
+        }
+      }
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  function pinchDistance(): number {
+    const points = [...pointers.values()];
+    const [a, b] = points;
+    if (!a || !b) return 0;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      if (viewState.kind === 'allsky') {
+        const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+        viewState.scale = Math.max(0.6, Math.min(6, viewState.scale * factor));
+      } else if (viewState.kind === 'window') {
+        const factor = event.deltaY < 0 ? 1 / 1.12 : 1.12;
+        viewState.fov = Math.max(0.2, Math.min(120, viewState.fov * factor));
+      }
+      updateSky();
+    },
+    { passive: false },
+  );
+
+  const hint = $('#sky-hint');
+  setTimeout(() => hint.classList.add('hidden'), 6000);
+
+  const observer = new ResizeObserver(() => {
+    renderer.resize();
+    updateSky();
+  });
+  observer.observe($('#sky-stage'));
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) timeline.stop();
+  });
+
+  store.subscribe(() => {
+    updateLocationLabel();
+  });
+
+  updateLocationLabel();
+  syncModeButtons();
+  resetView(store.get().skyView);
+  rebuildNight();
+  timeline.setValue(new Date(nightWindow.astronomicalStart.getTime() + 60 * 60000));
+  refresh();
+  loading.classList.add('done');
+  setTimeout(() => loading.remove(), 400);
+
+  // Keyboard shortcut: arrows on the canvas pan the telescope view.
+  canvas.addEventListener('keydown', (event) => {
+    if (viewState.kind !== 'window') return;
+    const step = viewState.fov / 10;
+    if (event.key === 'ArrowLeft') viewState.centerAz = ((viewState.centerAz - step) % 360 + 360) % 360;
+    else if (event.key === 'ArrowRight') viewState.centerAz = ((viewState.centerAz + step) % 360 + 360) % 360;
+    else if (event.key === 'ArrowUp') viewState.centerAlt = Math.min(90, viewState.centerAlt + step);
+    else if (event.key === 'ArrowDown') viewState.centerAlt = Math.max(-20, viewState.centerAlt - step);
+    else return;
+    event.preventDefault();
+    updateSky();
+  });
+  canvas.tabIndex = 0;
+
+  void isNightTheme;
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  const loading = document.querySelector<HTMLElement>('#loading');
+  if (loading) loading.textContent = `載入失敗：${error instanceof Error ? error.message : String(error)}`;
+});

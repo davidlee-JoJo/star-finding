@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b0f19" />
+    <meta name="description" content="Plan a night of deep-sky photography: live sky chart, sunset-to-sunrise timeline, and ranked Messier / NGC targets weighted by altitude, magnitude, and moonlight." />
+    <title>Star Finding — 夜間天體規劃</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <h1>Star Finding</h1>
+      </div>
+
+      <button id="btn-location" class="chip" type="button" aria-haspopup="dialog">
+        <span class="chip-label">地點</span>
+        <span id="location-label" class="chip-value">未設定</span>
+      </button>
+
+      <label class="chip chip-field">
+        <span class="chip-label">日期</span>
+        <input id="date-input" type="date" />
+      </label>
+
+      <div class="segmented" role="group" aria-label="評分模式">
+        <button type="button" data-score-mode="weighted" aria-pressed="true">加權</button>
+        <button type="button" data-score-mode="strict" aria-pressed="false">嚴格</button>
+      </div>
+
+      <div class="segmented" role="group" aria-label="主題">
+        <button type="button" data-theme-mode="dark" aria-pressed="true">深色</button>
+        <button type="button" data-theme-mode="night" aria-pressed="false">夜間</button>
+        <button type="button" data-theme-mode="system" aria-pressed="false">系統</button>
+      </div>
+
+      <button id="btn-settings" class="icon-button" type="button" aria-label="設定">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.4-2.6.1-1.9-2.1-.6a5.5 5.5 0 0 0-.6-1.4l1.1-1.9-1.4-1.4-1.9 1.1a5.5 5.5 0 0 0-1.4-.6L12.6 4h-2l-.6 2.1a5.5 5.5 0 0 0-1.4.6L6.7 5.6 5.3 7l1.1 1.9a5.5 5.5 0 0 0-.6 1.4L3.7 11l-.1 1.9 2.1.6c.15.5.35.97.6 1.4L5.2 16.8l1.4 1.4 1.9-1.1c.43.25.9.45 1.4.6l.6 2.1h2l.6-2.1c.5-.15.97-.35 1.4-.6l1.9 1.1 1.4-1.4-1.1-1.9c.25-.43.45-.9.6-1.4l2.1-.6Z" fill="currentColor"/></svg>
+      </button>
+    </header>
+
+    <main class="layout">
+      <section class="panel sky-panel" aria-labelledby="sky-heading">
+        <div class="panel-head">
+          <h2 id="sky-heading" class="visually-hidden">星圖</h2>
+          <div class="segmented segmented-sm" role="group" aria-label="星圖視圖">
+            <button type="button" data-sky-view="allsky" aria-pressed="true">全天</button>
+            <button type="button" data-sky-view="window" aria-pressed="false">望遠鏡</button>
+          </div>
+          <div class="sky-readout" id="sky-readout" aria-live="off"></div>
+        </div>
+        <div class="sky-stage" id="sky-stage">
+          <canvas id="sky-canvas" aria-label="星空圖，可拖曳與縮放" role="img"></canvas>
+          <div class="sky-legend" id="sky-legend"></div>
+          <div class="sky-hint" id="sky-hint">拖曳平移 · 滾輪或雙指縮放 · 點擊天體</div>
+        </div>
+      </section>
+
+      <section class="panel list-panel" aria-labelledby="list-heading">
+        <div class="panel-head">
+          <h2 id="list-heading">目標</h2>
+          <div class="segmented segmented-sm" role="group" aria-label="清單分頁">
+            <button type="button" data-list-tab="dso" aria-pressed="true">DSO</button>
+            <button type="button" data-list-tab="solar" aria-pressed="false">太陽系</button>
+          </div>
+        </div>
+
+        <div class="list-toolbar">
+          <input id="search-input" type="search" placeholder="搜尋 M42、NGC 7000、Andromeda…" aria-label="搜尋天體" />
+          <button id="btn-filters" class="chip" type="button" aria-expanded="false" aria-controls="filters">進階篩選</button>
+        </div>
+
+        <form id="filters" class="filters" hidden>
+          <fieldset>
+            <legend>類型</legend>
+            <div class="type-grid" id="type-filters"></div>
+          </fieldset>
+          <label class="slider-field">
+            <span>最低高度 <output id="out-min-alt">10°</output></span>
+            <input id="f-min-alt" type="range" min="0" max="80" step="5" value="10" />
+          </label>
+          <label class="slider-field">
+            <span>最暗星等 <output id="out-max-mag">13</output></span>
+            <input id="f-max-mag" type="range" min="6" max="14" step="0.5" value="13" />
+          </label>
+          <label class="slider-field">
+            <span>最差表面亮度 <output id="out-max-sb">24</output></span>
+            <input id="f-max-sb" type="range" min="19" max="25" step="0.5" value="24" />
+          </label>
+          <label class="slider-field">
+            <span>目標至少占視野 <output id="out-min-size">0%</output></span>
+            <input id="f-min-size" type="range" min="0" max="100" step="5" value="0" />
+          </label>
+          <label class="slider-field">
+            <span>月亮懲罰上限 <output id="out-max-moon">∞</output></span>
+            <input id="f-max-moon" type="range" min="0" max="10" step="0.5" value="10" />
+          </label>
+          <div class="check-row">
+            <label><input id="f-only-messier" type="checkbox" /> 只看 Messier</label>
+            <label><input id="f-only-visible" type="checkbox" checked /> 只看目前可見</label>
+          </div>
+          <button id="btn-reset-filters" class="chip" type="button">重設篩選</button>
+        </form>
+
+        <div class="table-wrapper" id="dso-wrapper" tabindex="0" role="region" aria-labelledby="dso-caption">
+          <table id="dso-table">
+            <caption id="dso-caption">依目前時間與地點排序的深空天體</caption>
+            <thead>
+              <tr>
+                <th scope="col" data-type="number"><button type="button" commandfor="dso-table" command="--sort">#</button></th>
+                <th scope="col" data-type="text"><button type="button" commandfor="dso-table" command="--sort">名稱</button></th>
+                <th scope="col" data-type="text"><button type="button" commandfor="dso-table" command="--sort">類型</button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="dso-table" command="--sort">星等</button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="dso-table" command="--sort">高度</button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="dso-table" command="--sort">方位</button></th>
+                <th scope="col" data-type="number"><button type="button" commandfor="dso-table" command="--sort">分數</button></th>
+              </tr>
+            </thead>
+            <tbody id="dso-tbody"></tbody>
+          </table>
+        </div>
+        <p id="dso-empty" class="empty" hidden>目前條件下沒有可拍目標。放寬高度或星等限制。</p>
+        <p id="sort-status" class="visually-hidden" role="status"></p>
+
+        <div class="table-wrapper" id="solar-wrapper" tabindex="0" role="region" aria-labelledby="solar-caption" hidden>
+          <table id="solar-table">
+            <caption id="solar-caption">太陽系天體目前位置</caption>
+            <thead>
+              <tr>
+                <th scope="col">天體</th>
+                <th scope="col">星等</th>
+                <th scope="col">高度</th>
+                <th scope="col">方位</th>
+                <th scope="col">視直徑</th>
+                <th scope="col">相位</th>
+              </tr>
+            </thead>
+            <tbody id="solar-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="timeline-bar">
+      <button id="btn-play" class="icon-button" type="button" aria-label="播放時間">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+      </button>
+      <div class="timeline-main">
+        <div class="timeline-labels" id="timeline-labels"></div>
+        <div class="timeline-track">
+          <canvas id="timeline-band" aria-hidden="true"></canvas>
+          <input id="time-slider" type="range" min="0" max="600" step="1" value="0" aria-label="時間" />
+        </div>
+      </div>
+      <output id="time-readout" class="time-readout" for="time-slider">--:--</output>
+    </footer>
+
+    <dialog id="location-dialog" class="dialog">
+      <form method="dialog" class="dialog-head">
+        <h2>選擇觀測地點</h2>
+        <button class="icon-button" value="cancel" aria-label="關閉">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </form>
+      <div class="dialog-body">
+        <div class="dialog-actions">
+          <button id="btn-geolocate" class="primary" type="button">使用目前位置</button>
+          <span id="geo-status" class="muted" role="status"></span>
+        </div>
+
+        <div class="segmented" role="group" aria-label="地圖模式">
+          <button type="button" data-map-mode="svg" aria-pressed="true">世界地圖</button>
+          <button type="button" data-map-mode="leaflet" aria-pressed="false">詳細地圖</button>
+        </div>
+
+        <div class="map-host" id="map-host">
+          <svg id="world-map" viewBox="0 0 360 180" aria-label="世界地圖，點擊選擇地點" role="application" tabindex="0"></svg>
+          <div id="leaflet-host" hidden></div>
+          <div class="map-crosshair" aria-hidden="true"></div>
+        </div>
+        <p class="muted map-credit" id="map-credit">Natural Earth 資料（公眾領域）</p>
+
+        <div class="coord-grid">
+          <label>緯度<input id="in-lat" type="number" step="0.0001" min="-90" max="90" inputmode="decimal" /></label>
+          <label>經度<input id="in-lon" type="number" step="0.0001" min="-180" max="180" inputmode="decimal" /></label>
+          <label>海拔 (m)<input id="in-height" type="number" step="1" min="0" max="6000" inputmode="numeric" /></label>
+          <label>名稱<input id="in-place" type="text" maxlength="60" /></label>
+        </div>
+        <button id="btn-apply-location" class="primary" type="button">套用座標</button>
+      </div>
+    </dialog>
+
+    <dialog id="settings-dialog" class="dialog">
+      <form method="dialog" class="dialog-head">
+        <h2>設定</h2>
+        <button class="icon-button" value="cancel" aria-label="關閉">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </form>
+      <div class="dialog-body">
+        <h3>評分權重（加權模式）</h3>
+        <label class="slider-field"><span>高度 <output id="out-w-alt">0.40</output></span><input id="w-alt" type="range" min="0" max="1" step="0.05" value="0.4" /></label>
+        <label class="slider-field"><span>星等 <output id="out-w-mag">0.30</output></span><input id="w-mag" type="range" min="0" max="1" step="0.05" value="0.3" /></label>
+        <label class="slider-field"><span>表面亮度 <output id="out-w-sb">0.10</output></span><input id="w-sb" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+        <label class="slider-field"><span>目標大小 <output id="out-w-size">0.10</output></span><input id="w-size" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+        <label class="slider-field"><span>月亮干擾 <output id="out-w-moon">0.10</output></span><input id="w-moon" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+
+        <h3>嚴格模式門檻</h3>
+        <label class="slider-field"><span>最低高度 <output id="out-strict-alt">30°</output></span><input id="strict-alt" type="range" min="10" max="70" step="5" value="30" /></label>
+        <label class="slider-field"><span>最暗星等 <output id="out-strict-mag">11</output></span><input id="strict-mag" type="range" min="7" max="13" step="0.5" value="11" /></label>
+        <label class="slider-field"><span>月亮懲罰上限 <output id="out-strict-moon">2.0</output></span><input id="strict-moon" type="range" min="0" max="10" step="0.5" value="2" /></label>
+
+        <h3>望遠鏡視野</h3>
+        <label class="slider-field"><span>水平視野 <output id="out-fov">1.5°</output></span><input id="fov" type="range" min="0.2" max="6" step="0.1" value="1.5" /></label>
+
+        <h3>星圖圖層</h3>
+        <div class="check-row">
+          <label><input id="layer-constellations" type="checkbox" checked /> 星座線</label>
+          <label><input id="layer-milkyway" type="checkbox" checked /> 銀河</label>
+          <label><input id="layer-planets" type="checkbox" checked /> 行星</label>
+          <label><input id="layer-dso" type="checkbox" checked /> DSO 標記</label>
+          <label><input id="layer-labels" type="checkbox" checked /> 標籤</label>
+          <label><input id="layer-grid" type="checkbox" checked /> 高度環</label>
+        </div>
+
+        <button id="btn-reset-settings" class="chip" type="button">重設預設</button>
+      </div>
+    </dialog>
+
+    <div id="loading" class="loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="loading-text">載入星表資料…</span>
+    </div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
