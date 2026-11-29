@@ -9,16 +9,18 @@ export interface AllSkyView {
 }
 
 /**
- * Dome view: the sky is drawn as a hemisphere seen from slightly above, so the
- * zenith sits at the top of the canvas and the horizon is a wide ellipse across
- * the lower half. `yaw` rotates the horizon, `pitch` tilts the camera down
- * (0 = straight at the horizon, 1 = looking down on the dome).
+ * Dome view: a first-person view from the ground looking up at the sky.
+ * `azimuth` is the compass direction the observer faces, `altitude` is how far
+ * the view is tilted up, `roll` tilts the horizon, and `fov` is the vertical
+ * field of view in degrees. Dragging the sky moves it the way a hand moves a
+ * planisphere: drag left and the sky slides left, revealing what was behind.
  */
 export interface DomeView {
   kind: 'dome';
-  yaw: number;
-  pitch: number;
-  zoom: number;
+  azimuth: number;
+  altitude: number;
+  roll: number;
+  fov: number;
 }
 
 export interface WindowView {
@@ -38,12 +40,13 @@ export interface Projected {
 }
 
 export interface DomeProjected extends Projected {
-  /** Metres toward the camera. Larger is nearer, used for painter's ordering. */
+  /** Distance in front of the camera, in sky radii. Larger is farther. */
   cameraZ: number;
-  /** Horizon-plane radius of the unit direction, 0 at the zenith, 1 at the horizon. */
-  ground: number;
-  /** Whether the point sits above the horizon plane. */
+  /** Whether the point is above the horizon plane. */
   above: boolean;
+  /** Altitude and azimuth of the point, so callers can draw without reprojecting. */
+  alt: number;
+  az: number;
 }
 
 export interface RenderContext {
@@ -55,19 +58,47 @@ export interface RenderContext {
   lst: number;
 }
 
-const DOME_FOCAL = 2.2;
-const DOME_CAMERA_HEIGHT = 2.2;
-const DOME_CAMERA_DISTANCE = 0.9;
+/** Default view: facing south, tilted up 40°, 100° vertical field of view. */
+export const DOME_DEFAULT_AZIMUTH = 180;
+export const DOME_DEFAULT_ALTITUDE = 25;
+export const DOME_DEFAULT_FOV = 100;
 
-/** Pitch (degrees) that puts the zenith near the top edge of the canvas. */
-export const DOME_DEFAULT_PITCH = 58;
+const DEG = Math.PI / 180;
+
+function domeFocal(height: number, fov: number): number {
+  const half = Math.max(8, Math.min(170, fov / 2)) * DEG;
+  return (height / 2) / Math.tan(half);
+}
 
 /**
- * Projects a horizontal direction onto a dome that is viewed from above and
- * slightly in front. The zenith maps near the top of the canvas, the horizon
- * maps to a wide ellipse across the lower half, and points under the horizon
- * are kept so the caller can draw the ground plane and the cardinal marks.
+ * Rotates a unit sky vector into camera space for the first-person dome.
+ * The camera sits at the origin of the sky sphere and looks outward, so the
+ * whole visible hemisphere is in front of it.
  */
+function toCamera(alt: number, az: number, view: DomeView): { x: number; y: number; z: number } {
+  const altRad = alt * DEG;
+  const azRad = (az - view.azimuth) * DEG;
+
+  const dirX = Math.cos(altRad) * Math.sin(azRad);
+  const dirY = Math.sin(altRad);
+  const dirZ = Math.cos(altRad) * Math.cos(azRad);
+
+  const pitch = view.altitude * DEG;
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
+  const tiltedY = dirY * cosP - dirZ * sinP;
+  const tiltedZ = dirY * sinP + dirZ * cosP;
+
+  const roll = view.roll * DEG;
+  const cosR = Math.cos(roll);
+  const sinR = Math.sin(roll);
+  return {
+    x: dirX * cosR - tiltedY * sinR,
+    y: dirX * sinR + tiltedY * cosR,
+    z: tiltedZ,
+  };
+}
+
 export function domeProject(
   alt: number,
   az: number,
@@ -75,54 +106,19 @@ export function domeProject(
   width: number,
   height: number,
 ): DomeProjected {
-  const altRad = degToRad(alt);
-  const azRad = degToRad(az - view.yaw);
+  const cam = toCamera(alt, az, view);
+  const focal = domeFocal(height, view.fov);
+  const behind = cam.z <= 0.02;
 
-  const cosAlt = Math.cos(altRad);
-  const dirX = cosAlt * Math.sin(azRad);
-  const dirY = Math.sin(altRad);
-  const dirZ = cosAlt * Math.cos(azRad);
-
-  const cameraX = 0;
-  const cameraY = DOME_CAMERA_HEIGHT;
-  const cameraZ = DOME_CAMERA_DISTANCE;
-
-  const relX = dirX - cameraX;
-  const relY = dirY - cameraY;
-  const relZ = dirZ - cameraZ;
-
-  const pitch = degToRad(view.pitch);
-  const cosP = Math.cos(pitch);
-  const sinP = Math.sin(pitch);
-
-  const camX = relX;
-  const camY = relY * cosP - relZ * sinP;
-  const camZ = relY * sinP + relZ * cosP;
-
-  const scale = (Math.min(width, height) / 2) * DOME_FOCAL * view.zoom;
-  const focalDepth = -camZ;
-
-  let x: number;
-  let y: number;
-  let behind = false;
-  if (focalDepth <= 0.02) {
-    behind = true;
-    x = width / 2;
-    y = height / 2;
-  } else {
-    x = width / 2 + (camX / focalDepth) * scale;
-    y = height / 2 - (camY / focalDepth) * scale;
-  }
-
-  const ground = cosAlt;
   return {
-    x,
-    y,
-    visible: !behind && alt >= -35,
-    depth: -camZ,
-    cameraZ: -camZ,
-    ground,
+    x: behind ? width / 2 : width / 2 + (cam.x / cam.z) * focal,
+    y: behind ? height / 2 : height / 2 - (cam.y / cam.z) * focal,
+    visible: !behind,
+    depth: cam.z,
+    cameraZ: cam.z,
     above: alt >= 0,
+    alt,
+    az,
   };
 }
 
@@ -133,50 +129,36 @@ export function domeUnproject(
   width: number,
   height: number,
 ): { alt: number; az: number } {
-  const scale = (Math.min(width, height) / 2) * DOME_FOCAL * view.zoom;
-  const ndcX = (x - width / 2) / scale;
-  const ndcY = -(y - height / 2) / scale;
+  const focal = domeFocal(height, view.fov);
+  const camX = (x - width / 2) / focal;
+  const camY = -(y - height / 2) / focal;
+  const camZ = 1;
+  const len = Math.hypot(camX, camY, camZ);
+  const nx = camX / len;
+  const ny = camY / len;
+  const nz = camZ / len;
 
-  const pitch = degToRad(view.pitch);
+  const roll = view.roll * DEG;
+  const cosR = Math.cos(roll);
+  const sinR = Math.sin(roll);
+  const dirX = nx * cosR + ny * sinR;
+  const tiltedY = -nx * sinR + ny * cosR;
+  const tiltedZ = nz;
+
+  const pitch = view.altitude * DEG;
   const cosP = Math.cos(pitch);
   const sinP = Math.sin(pitch);
+  const dirY = tiltedY * cosP + tiltedZ * sinP;
+  const dirZ = -tiltedY * sinP + tiltedZ * cosP;
 
-  const dir = { x: ndcX, y: ndcY, z: -1 };
-  const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
-  dir.x /= len;
-  dir.y /= len;
-  dir.z /= len;
-
-  const worldX = dir.x;
-  const worldY = dir.y * cosP + dir.z * sinP;
-  const worldZ = -dir.y * sinP + dir.z * cosP;
-
-  const originX = 0;
-  const originY = DOME_CAMERA_HEIGHT;
-  const originZ = DOME_CAMERA_DISTANCE;
-
-  const b = originX * worldX + originY * worldY + originZ * worldZ;
-  const c = originX * originX + originY * originY + originZ * originZ - 1;
-  const disc = b * b - c;
-  let t = -1;
-  if (disc >= 0) {
-    t = -b - Math.sqrt(disc);
-    if (t < 0) t = -b + Math.sqrt(disc);
-  }
-  if (t < 0) t = 1;
-
-  const px = originX + worldX * t;
-  const py = originY + worldY * t;
-  const pz = originZ + worldZ * t;
-
-  const alt = radToDeg(Math.asin(Math.max(-1, Math.min(1, py))));
-  const az = radToDeg(Math.atan2(px, pz)) + view.yaw;
+  const alt = radToDeg(Math.asin(Math.max(-1, Math.min(1, dirY))));
+  const az = radToDeg(Math.atan2(dirX, dirZ)) + view.azimuth;
   return { alt, az: ((az % 360) + 360) % 360 };
 }
 
 
 export function allSkyProject(alt: number, az: number, view: AllSkyView, width: number, height: number): Projected {
-  const radius = (Math.min(width, height) / 2 - 12) * view.scale;
+  const radius = (Math.min(width, height) / 2 - 40) * view.scale;
   const r = radius * (1 - alt / 90);
   const theta = degToRad(az - 180);
   return {
@@ -219,7 +201,7 @@ export function unproject(
 ): { alt: number; az: number } {
   if (view.kind === 'dome') return domeUnproject(x, y, view, width, height);
   if (view.kind === 'allsky') {
-    const radius = (Math.min(width, height) / 2 - 12) * view.scale;
+    const radius = (Math.min(width, height) / 2 - 40) * view.scale;
     const dx = x - width / 2 - view.offsetX;
     const dy = y - height / 2 - view.offsetY;
     const r = Math.hypot(dx, dy);

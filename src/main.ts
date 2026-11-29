@@ -15,9 +15,14 @@ import { Store } from './core/store';
 import { DEFAULT_FILTERS, evaluateTargets, isNightTheme } from './core/score';
 import { computeNightWindow, todayISO, type NightWindow } from './core/night';
 import { bodyAltAz, moonPosition, planets, sunPosition } from './core/astro';
-import { compassLabel, formatClock } from './core/math';
+import { compassLabel, degToRad, formatClock } from './core/math';
 import { SkyRenderer, type SkyData } from './ui/sky';
-import { DOME_DEFAULT_PITCH, type ViewState } from './ui/projection';
+import {
+  DOME_DEFAULT_ALTITUDE,
+  DOME_DEFAULT_AZIMUTH,
+  DOME_DEFAULT_FOV,
+  type ViewState,
+} from './ui/projection';
 import { Timeline } from './ui/timeline';
 import { DsoList, SolarTable } from './ui/list';
 import { LocationDialog } from './ui/location';
@@ -147,7 +152,13 @@ async function main(): Promise<void> {
   });
 
   let nightWindow: NightWindow = computeNightWindow(dateInput.value, store.get().location);
-  let viewState: ViewState = { kind: 'dome', yaw: 180, pitch: DOME_DEFAULT_PITCH, zoom: 1 };
+  let viewState: ViewState = {
+    kind: 'dome',
+    azimuth: DOME_DEFAULT_AZIMUTH,
+    altitude: DOME_DEFAULT_ALTITUDE,
+    roll: 0,
+    fov: DOME_DEFAULT_FOV,
+  };
   let highlighted: string | null = null;
 
   function currentDate(): Date {
@@ -163,8 +174,9 @@ async function main(): Promise<void> {
   }
 
   /**
-   * Points the current sky view at a target and marks it. The dome rotates its
-   * yaw; the disc and telescope views move their centre.
+   * Points the current sky view at a target and marks it. The dome turns to
+   * face the target's azimuth and tilts to its altitude; the disc moves its
+   * centre so the target lands in the middle; the telescope view centres on it.
    */
   function centreOnDso(id: string): void {
     const dso = dsos.find((item) => item.id === id);
@@ -172,13 +184,37 @@ async function main(): Promise<void> {
     const { alt, az } = bodyAltAz(currentDate(), currentLocation(), dso.ra, dso.dec);
 
     if (viewState.kind === 'dome') {
-      viewState = { ...viewState, yaw: az };
+      viewState = {
+        ...viewState,
+        azimuth: az,
+        altitude: Math.max(-10, Math.min(88, alt)),
+      };
+    } else if (viewState.kind === 'allsky') {
+      viewState = centreAllSkyOn(alt, az, viewState);
     } else if (viewState.kind === 'window') {
       viewState = { ...viewState, centerAz: az, centerAlt: Math.max(5, Math.min(85, alt)) };
     }
 
     highlighted = id;
     updateSky();
+  }
+
+  /**
+   * Moves the all-sky disc so the given alt/az lands at the centre of the
+   * canvas. The disc is a polar projection with the zenith at its centre, so a
+   * target at altitude `alt` sits `r` pixels from the disc centre; the offset
+   * cancels that distance.
+   */
+  function centreAllSkyOn(alt: number, az: number, view: ViewState & { kind: 'allsky' }): ViewState {
+    const size = renderer.size;
+    const radius = (Math.min(size.width, size.height) / 2 - 40) * view.scale;
+    const r = radius * (1 - alt / 90);
+    const theta = degToRad(az - 180);
+    return {
+      ...view,
+      offsetX: -r * Math.sin(theta),
+      offsetY: -r * Math.cos(theta),
+    };
   }
 
   function updateLocationLabel(): void {
@@ -323,7 +359,13 @@ async function main(): Promise<void> {
         fov: currentSettings().fov,
       };
     } else if (view === 'dome') {
-      viewState = { kind: 'dome', yaw: 180, pitch: DOME_DEFAULT_PITCH, zoom: 1 };
+      viewState = {
+        kind: 'dome',
+        azimuth: DOME_DEFAULT_AZIMUTH,
+        altitude: DOME_DEFAULT_ALTITUDE,
+        roll: 0,
+        fov: DOME_DEFAULT_FOV,
+      };
     } else {
       viewState = { kind: 'allsky', scale: 1, offsetX: 0, offsetY: 0 };
     }
@@ -354,7 +396,7 @@ async function main(): Promise<void> {
         viewState.kind === 'allsky'
           ? viewState.scale
           : viewState.kind === 'dome'
-            ? viewState.zoom
+            ? viewState.fov
             : viewState.kind === 'window'
               ? viewState.fov
               : 1;
@@ -371,7 +413,7 @@ async function main(): Promise<void> {
         if (viewState.kind === 'allsky') {
           viewState.scale = Math.max(0.6, Math.min(6, (pinchScale * distance) / pinchStart));
         } else if (viewState.kind === 'dome') {
-          viewState.zoom = Math.max(0.55, Math.min(3.2, (pinchScale * distance) / pinchStart));
+          viewState.fov = Math.max(20, Math.min(160, (pinchScale * pinchStart) / distance));
         } else if (viewState.kind === 'window') {
           viewState.fov = Math.max(0.2, Math.min(120, (pinchScale * pinchStart) / distance));
         }
@@ -389,9 +431,12 @@ async function main(): Promise<void> {
       viewState.offsetX += dx;
       viewState.offsetY += dy;
     } else if (viewState.kind === 'dome') {
+      // Drag the sky like a planisphere: the content follows the pointer, so
+      // dragging left turns the view right.
       const rect = canvas.getBoundingClientRect();
-      viewState.yaw = ((viewState.yaw - (dx / rect.width) * 220) % 360 + 360) % 360;
-      viewState.pitch = Math.max(8, Math.min(88, viewState.pitch + dy * 0.12));
+      const degPerPixel = viewState.fov / Math.max(1, rect.height);
+      viewState.azimuth = ((viewState.azimuth + dx * degPerPixel) % 360 + 360) % 360;
+      viewState.altitude = Math.max(-20, Math.min(90, viewState.altitude - dy * degPerPixel));
     } else {
       const rect = canvas.getBoundingClientRect();
       const scale = viewState.fov / rect.height;
@@ -442,8 +487,8 @@ async function main(): Promise<void> {
         const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
         viewState.scale = Math.max(0.6, Math.min(6, viewState.scale * factor));
       } else if (viewState.kind === 'dome') {
-        const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-        viewState.zoom = Math.max(0.55, Math.min(3.2, viewState.zoom * factor));
+        const factor = event.deltaY < 0 ? 1 / 1.12 : 1.12;
+        viewState.fov = Math.max(20, Math.min(160, viewState.fov * factor));
       } else if (viewState.kind === 'window') {
         const factor = event.deltaY < 0 ? 1 / 1.12 : 1.12;
         viewState.fov = Math.max(0.2, Math.min(120, viewState.fov * factor));
@@ -480,16 +525,16 @@ async function main(): Promise<void> {
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 400);
 
-  // Keyboard: arrows pan the telescope view or rotate the dome.
+  // Keyboard: arrows pan the telescope view, turn the dome, or shift the disc.
   canvas.addEventListener('keydown', (event) => {
     if (viewState.kind === 'dome') {
       const step = 6;
-      if (event.key === 'ArrowLeft') viewState.yaw = ((viewState.yaw - step) % 360 + 360) % 360;
-      else if (event.key === 'ArrowRight') viewState.yaw = ((viewState.yaw + step) % 360 + 360) % 360;
-      else if (event.key === 'ArrowUp') viewState.pitch = Math.min(88, viewState.pitch + step);
-      else if (event.key === 'ArrowDown') viewState.pitch = Math.max(8, viewState.pitch - step);
-      else if (event.key === '+' || event.key === '=') viewState.zoom = Math.min(3.2, viewState.zoom * 1.15);
-      else if (event.key === '-') viewState.zoom = Math.max(0.55, viewState.zoom / 1.15);
+      if (event.key === 'ArrowLeft') viewState.azimuth = ((viewState.azimuth - step) % 360 + 360) % 360;
+      else if (event.key === 'ArrowRight') viewState.azimuth = ((viewState.azimuth + step) % 360 + 360) % 360;
+      else if (event.key === 'ArrowUp') viewState.altitude = Math.min(90, viewState.altitude + step);
+      else if (event.key === 'ArrowDown') viewState.altitude = Math.max(-20, viewState.altitude - step);
+      else if (event.key === '+' || event.key === '=') viewState.fov = Math.max(20, viewState.fov / 1.15);
+      else if (event.key === '-') viewState.fov = Math.min(160, viewState.fov * 1.15);
       else return;
       event.preventDefault();
       updateSky();

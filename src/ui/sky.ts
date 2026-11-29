@@ -1,5 +1,5 @@
 import type { Constellations, Dso, ObservingLocation, Settings, SkyView, SolarBody, Star } from '../core/types';
-import type { DomeProjected, DomeView, RenderContext, ViewState } from './projection';
+import type { DomeView, RenderContext, ViewState } from './projection';
 import { project, allSkyProject, domeProject } from './projection';
 import { unproject as unprojectAt } from './projection';
 import { compassLabel, degToRad } from '../core/math';
@@ -194,7 +194,7 @@ export class SkyRenderer {
   }
 
   private horizonRadius(view: ViewState): number {
-    if (view.kind === 'allsky') return (Math.min(this.width, this.height) / 2 - 12) * view.scale;
+    if (view.kind === 'allsky') return (Math.min(this.width, this.height) / 2 - 40) * view.scale;
     return 0;
   }
 
@@ -242,6 +242,7 @@ export class SkyRenderer {
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.stroke();
 
+    this.drawAllSkyAzimuthRing(cx, cy, radius, labelColor, lineColor);
     this.drawCompass(cx, cy, radius, labelColor);
   }
 
@@ -253,92 +254,80 @@ export class SkyRenderer {
     const starColor = cssVar('--sky-star', '#dbe7ff');
     const lineColor = cssVar('--sky-line', '#2f4a78');
     const labelColor = cssVar('--sky-label', '#8fa8d6');
-    const groundColor = cssVar('--bg-sunken', '#05070d');
 
     ctx.fillStyle = skyBg;
     ctx.fillRect(0, 0, width, height);
 
-    // Ground plane: the horizon ring projected through the same camera.
-    const horizonRing: DomeProjected[] = [];
-    for (let az = 0; az < 360; az += 3) {
-      horizonRing.push(domeProject(0, az, view, width, height));
-    }
-    ctx.beginPath();
-    horizonRing.forEach((point, index) => {
-      if (index === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
-    });
-    ctx.closePath();
-    ctx.fillStyle = groundColor;
-    ctx.fill();
-
-    // Sky hemisphere gradient from horizon haze to a dark zenith.
-    const zenith = domeProject(90, 0, view, width, height);
-    const gradient = ctx.createRadialGradient(
-      zenith.x,
-      zenith.y,
-      0,
-      zenith.x,
-      zenith.y,
-      Math.max(width, height) * 0.95,
-    );
-    gradient.addColorStop(0, 'rgba(26, 38, 68, 0.92)');
-    gradient.addColorStop(0.55, 'rgba(14, 21, 38, 0.85)');
-    gradient.addColorStop(1, 'rgba(8, 12, 22, 0.2)');
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    horizonRing.forEach((point, index) => {
-      if (index === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
-    });
-    ctx.closePath();
-    ctx.fill();
-
-    // Everything above the horizon is clipped to the dome silhouette.
-    ctx.save();
-    ctx.beginPath();
-    horizonRing.forEach((point, index) => {
-      if (index === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
-    });
-    ctx.closePath();
-    ctx.clip();
+    // A soft glow toward the horizon, the way the sky looks to the naked eye.
+    const glow = ctx.createRadialGradient(width / 2, height * 0.95, 0, width / 2, height * 0.95, height * 1.4);
+    glow.addColorStop(0, 'rgba(22, 34, 60, 0.55)');
+    glow.addColorStop(1, 'rgba(6, 9, 17, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
 
     if (state.settings.layers.milkyway) this.drawMilkyWay(context, data, view);
     if (state.settings.layers.constellations) this.drawConstellations(context, state, data, view, lineColor, labelColor);
     this.drawStars(context, data, view, starColor);
     if (state.settings.layers.planets) this.drawSolar(context, state, view);
     if (state.settings.layers.dso) this.drawDsos(context, state, data, view);
-    if (state.settings.layers.grid) this.drawDomeGrid(context, view, lineColor);
+    if (state.settings.layers.grid) this.drawDomeGrid(view, lineColor);
 
-    ctx.restore();
-
-    // Horizon outline.
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    horizonRing.forEach((point, index) => {
-      if (index === 0) ctx.moveTo(point.x, point.y);
-      else ctx.lineTo(point.x, point.y);
-    });
-    ctx.closePath();
-    ctx.stroke();
-
-    this.drawDomeCompass(view, labelColor, lineColor);
+    this.drawDomeHorizon(view, lineColor, labelColor);
   }
 
-  private drawDomeGrid(context: RenderContext, view: DomeView, lineColor: string): void {
+  /**
+   * Altitude circles every 30° and azimuth spokes every 30°, labelled so the
+   * observer can estimate a target's height and compass direction.
+   */
+  private drawDomeGrid(view: DomeView, lineColor: string): void {
     const { ctx, width, height } = this;
     ctx.save();
-    ctx.strokeStyle = lineColor;
-    ctx.globalAlpha = 0.38;
     ctx.lineWidth = 0.8;
-    ctx.setLineDash([4, 6]);
+
     for (const alt of [30, 60]) {
+      ctx.globalAlpha = 0.3;
+      ctx.strokeStyle = lineColor;
+      ctx.setLineDash([5, 7]);
       ctx.beginPath();
       let started = false;
-      for (let az = 0; az <= 360; az += 3) {
+      for (let az = 0; az <= 360; az += 2) {
         const point = domeProject(alt, az, view, width, height);
+        if (!point.visible) {
+          started = false;
+          continue;
+        }
+        if (!started) {
+          ctx.moveTo(point.x, point.y);
+          started = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const labelAt = domeProject(alt, view.azimuth, view, width, height);
+      if (labelAt.visible) {
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = cssVar('--sky-label', '#8fa8d6');
+        ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+        ctx.textAlign = 'start';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${alt}°`, labelAt.x + 6, labelAt.y);
+      }
+    }
+
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = lineColor;
+    for (let az = 0; az < 360; az += 30) {
+      ctx.beginPath();
+      let started = false;
+      for (let alt = 0; alt <= 90; alt += 2) {
+        const point = domeProject(alt, az, view, width, height);
+        if (!point.visible) {
+          started = false;
+          continue;
+        }
         if (!started) {
           ctx.moveTo(point.x, point.y);
           started = true;
@@ -348,28 +337,29 @@ export class SkyRenderer {
       }
       ctx.stroke();
     }
-    ctx.setLineDash([]);
 
-    ctx.globalAlpha = 0.28;
-    for (let az = 0; az < 360; az += 45) {
-      const zenith = domeProject(90, az, view, width, height);
-      const horizon = domeProject(0, az, view, width, height);
+    const zenith = domeProject(90, view.azimuth, view, width, height);
+    if (zenith.visible) {
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = cssVar('--sky-label', '#8fa8d6');
       ctx.beginPath();
-      ctx.moveTo(zenith.x, zenith.y);
-      ctx.lineTo(horizon.x, horizon.y);
-      ctx.stroke();
+      ctx.arc(zenith.x, zenith.y, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('天頂', zenith.x, zenith.y - 6);
     }
     ctx.restore();
-    void context;
   }
 
-  private drawDomeCompass(view: DomeView, labelColor: string, lineColor: string): void {
+  /**
+   * Draws the horizon as a line across the view, with compass marks every 45°
+   * placed on it. When the view is tilted up the line moves toward the bottom
+   * edge, and it disappears once the horizon is out of frame.
+   */
+  private drawDomeHorizon(view: DomeView, lineColor: string, labelColor: string): void {
     const { ctx, width, height } = this;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    // Cardinal and intercardinal marks sit just outside the horizon ellipse.
     const marks: [number, string][] = [
       [0, '北'],
       [45, '東北'],
@@ -380,45 +370,74 @@ export class SkyRenderer {
       [270, '西'],
       [315, '西北'],
     ];
-    for (const [az, label] of marks) {
-      const atHorizon = domeProject(0, az, view, width, height);
-      const outward = domeProject(-9, az, view, width, height);
-      const dx = outward.x - atHorizon.x;
-      const dy = outward.y - atHorizon.y;
-      const norm = Math.hypot(dx, dy) || 1;
-      const major = az % 90 === 0;
-      const tx = atHorizon.x + (dx / norm) * (major ? 20 : 15);
-      const ty = atHorizon.y + (dy / norm) * (major ? 20 : 15);
 
-      ctx.strokeStyle = lineColor;
-      ctx.globalAlpha = major ? 0.9 : 0.55;
-      ctx.lineWidth = major ? 2 : 1;
+    // Build the horizon polyline, splitting it wherever it leaves the frame.
+    const runs: { x: number; y: number }[][] = [];
+    let current: { x: number; y: number }[] = [];
+    for (let az = 0; az <= 360; az += 1) {
+      const point = domeProject(0, az, view, width, height);
+      const inside = point.visible && point.y > -80 && point.y < height + 80;
+      if (inside) {
+        current.push({ x: point.x, y: point.y });
+      } else if (current.length) {
+        runs.push(current);
+        current = [];
+      }
+    }
+    if (current.length) runs.push(current);
+
+    ctx.save();
+    ctx.strokeStyle = lineColor;
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 1.8;
+    for (const run of runs) {
       ctx.beginPath();
-      ctx.moveTo(atHorizon.x + (dx / norm) * 4, atHorizon.y + (dy / norm) * 4);
-      ctx.lineTo(atHorizon.x + (dx / norm) * 12, atHorizon.y + (dy / norm) * 12);
+      run.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(point.x, point.y);
+        else ctx.lineTo(point.x, point.y);
+      });
       ctx.stroke();
-
-      ctx.globalAlpha = major ? 1 : 0.7;
-      ctx.fillStyle = major ? labelColor : cssVar('--fg-dim', '#6a7794');
-      ctx.font = major ? '600 13px ui-sans-serif, system-ui, sans-serif' : '11px ui-sans-serif, system-ui, sans-serif';
-      ctx.fillText(label, tx, ty);
     }
 
-    // Altitude labels along the vertical ring, plus the zenith marker.
-    const zenith = domeProject(90, 0, view, width, height);
-    ctx.globalAlpha = 0.75;
-    ctx.fillStyle = labelColor;
-    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('天頂 90°', zenith.x, zenith.y - 10);
-    ctx.beginPath();
-    ctx.arc(zenith.x, zenith.y, 2.4, 0, Math.PI * 2);
-    ctx.fillStyle = labelColor;
-    ctx.fill();
+    // A thin fill under the horizon reads as ground rather than empty space.
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = cssVar('--bg-sunken', '#05070d');
+    for (const run of runs) {
+      if (run.length < 2) continue;
+      const first = run[0];
+      const last = run[run.length - 1];
+      if (!first || !last) continue;
+      ctx.beginPath();
+      run.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(point.x, point.y);
+        else ctx.lineTo(point.x, point.y);
+      });
+      ctx.lineTo(last.x, height);
+      ctx.lineTo(first.x, height);
+      ctx.closePath();
+      ctx.fill();
+    }
 
-    for (const alt of [30, 60]) {
-      const point = domeProject(alt, view.yaw, view, width, height);
-      ctx.globalAlpha = 0.5;
-      ctx.fillText(`${alt}°`, point.x, point.y);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    for (const [az, label] of marks) {
+      const atHorizon = domeProject(0, az, view, width, height);
+      if (!atHorizon.visible || atHorizon.y < -20 || atHorizon.y > height + 20) continue;
+      if (atHorizon.x < -40 || atHorizon.x > width + 40) continue;
+
+      const major = az % 90 === 0;
+      ctx.strokeStyle = lineColor;
+      ctx.globalAlpha = major ? 0.95 : 0.6;
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(atHorizon.x, atHorizon.y - (major ? 12 : 7));
+      ctx.lineTo(atHorizon.x, atHorizon.y);
+      ctx.stroke();
+
+      ctx.globalAlpha = major ? 1 : 0.75;
+      ctx.fillStyle = major ? labelColor : cssVar('--fg-dim', '#6a7794');
+      ctx.font = major ? '600 13px ui-sans-serif, system-ui, sans-serif' : '11px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillText(label, atHorizon.x, atHorizon.y - (major ? 16 : 11));
     }
     ctx.restore();
   }
@@ -431,7 +450,7 @@ export class SkyRenderer {
     const cy = height / 2 + view.offsetY;
     ctx.save();
     ctx.strokeStyle = lineColor;
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.42;
     ctx.lineWidth = 0.8;
     ctx.setLineDash([4, 6]);
     for (const alt of [30, 60]) {
@@ -447,6 +466,19 @@ export class SkyRenderer {
       ctx.moveTo(cx, cy);
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
+    }
+    ctx.restore();
+
+    // Altitude labels on the vertical axis so the rings are readable.
+    ctx.save();
+    ctx.fillStyle = labelColor;
+    ctx.globalAlpha = 0.65;
+    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'middle';
+    for (const alt of [30, 60]) {
+      const r = radius * (1 - alt / 90);
+      ctx.fillText(`${alt}°`, cx + 4, cy - r);
     }
     ctx.restore();
 
@@ -466,6 +498,60 @@ export class SkyRenderer {
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText('天頂', cx, cy - 4);
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * A ticked azimuth ring outside the disc: a tick every 10°, a longer tick
+   * every 30°, and a degree label every 30° so the observer can read the
+   * compass direction directly off the chart.
+   */
+  private drawAllSkyAzimuthRing(
+    cx: number,
+    cy: number,
+    radius: number,
+    labelColor: string,
+    lineColor: string,
+  ): void {
+    const { ctx, width, height } = this;
+    const ringRadius = radius + 14;
+    ctx.save();
+    ctx.strokeStyle = lineColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let az = 0; az < 360; az += 10) {
+      const theta = degToRad(az - 180);
+      const major = az % 30 === 0;
+      const inner = ringRadius + (major ? 6 : 3);
+      const outer = ringRadius + (major ? 12 : 7);
+      ctx.globalAlpha = major ? 0.85 : 0.45;
+      ctx.lineWidth = major ? 1.4 : 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + inner * Math.sin(theta), cy + inner * Math.cos(theta));
+      ctx.lineTo(cx + outer * Math.sin(theta), cy + outer * Math.cos(theta));
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let az = 0; az < 360; az += 30) {
+      const theta = degToRad(az - 180);
+      const labelRadius = ringRadius + 22;
+      const x = cx + labelRadius * Math.sin(theta);
+      const y = cy + labelRadius * Math.cos(theta);
+      if (x < -20 || x > width + 20 || y < -20 || y > height + 20) continue;
+      const cardinal = az % 90 === 0;
+      ctx.globalAlpha = cardinal ? 1 : 0.7;
+      ctx.fillStyle = cardinal ? labelColor : cssVar('--fg-dim', '#6a7794');
+      ctx.font = cardinal
+        ? '600 12px ui-sans-serif, system-ui, sans-serif'
+        : '10px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillText(`${az}°`, x, y);
+    }
+    ctx.restore();
   }
 
   private drawCompass(cx: number, cy: number, radius: number, labelColor: string): void {
