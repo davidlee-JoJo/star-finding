@@ -5,15 +5,22 @@ const base = process.argv[2] ?? 'http://localhost:4173/';
 const browser = await chromium.launch({ executablePath, headless: true });
 
 async function run(width, height) {
-  const context = await browser.newContext({ viewport: { width, height } });
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600 });
   const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(1000);
+
+  // On phones the list lives in a drawer, so open it before touching filters.
+  if (width < 896) {
+    await page.click('#btn-targets');
+    await page.waitForTimeout(450);
+  }
 
   await page.click('#btn-filters');
   await page.waitForTimeout(250);
 
-  // Close two of the three filter groups so only "高度與星等" stays open.
   const summaries = page.locator('#filters details > summary');
   const count = await summaries.count();
   for (let i = 0; i < count; i += 1) {
@@ -29,22 +36,16 @@ async function run(width, height) {
     const de = document.documentElement;
     const table = document.querySelector('#dso-wrapper');
     const filters = document.querySelector('#filters');
-    const firstRow = document.querySelector('#dso-tbody tr[data-id] th');
     return {
       pageOverflowY: de.scrollHeight > de.clientHeight + 1,
+      pageOverflowX: de.scrollWidth > de.clientWidth,
       filtersHeight: Math.round(filters.getBoundingClientRect().height),
       tableHeight: Math.round(table.getBoundingClientRect().height),
-      rowsVisible: (() => {
-        if (!table || !firstRow) return null;
-        const rows = [...document.querySelectorAll('#dso-tbody tr[data-id]')];
-        const box = table.getBoundingClientRect();
-        return rows.filter((row) => row.getBoundingClientRect().bottom <= box.bottom).length;
-      })(),
     };
   });
 
   await context.close();
-  return { width, height, ...state };
+  return { width, height, errors, ...state };
 }
 
 const results = [];

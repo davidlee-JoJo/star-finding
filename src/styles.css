@@ -84,6 +84,9 @@
 html {
   block-size: 100%;
   overflow: hidden;
+  /* The page never scrolls; stop mobile browsers from turning an upward drag
+     over the chart into a pull-to-refresh or overscroll bounce. */
+  overscroll-behavior: none;
   background: var(--bg);
 }
 
@@ -91,6 +94,7 @@ body {
   margin: 0;
   block-size: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   font-family: var(--font-sans);
@@ -269,14 +273,18 @@ li {
   cursor: pointer;
 }
 
-.icon-button:hover {
-  color: var(--fg);
+.icon-button:hover {  color: var(--fg);
   background: var(--surface-hover);
 }
 
 .icon-button svg {
   inline-size: 1.15rem;
   block-size: 1.15rem;
+}
+
+.targets-toggle,
+.targets-close {
+  display: none;
 }
 
 /* ---------- layout ---------- */
@@ -360,6 +368,7 @@ li {
   min-block-size: 0;
   background: var(--sky-bg);
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 #sky-canvas {
@@ -368,6 +377,10 @@ li {
   block-size: 100%;
   cursor: grab;
   touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #sky-canvas.dragging {
@@ -1222,7 +1235,7 @@ button.primary[aria-disabled='true'] {
 @media (width < 56rem) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 0.4rem;
     padding: 0.4rem max(0.4rem, env(safe-area-inset-left, 0px)) 0.4rem max(0.4rem, env(safe-area-inset-right, 0px));
   }
@@ -1242,13 +1255,70 @@ button.primary[aria-disabled='true'] {
   .list-panel:has(.filters:not([hidden])) .filters {
     max-block-size: min(46dvh, 15rem);
   }
+
+  /* The target list becomes a slide-in drawer so the chart can use the whole
+     column. On wide screens it stays a permanent side panel. */
+  .sky-panel .panel-head {
+    gap: 0.35rem;
+  }
+
+  .targets-toggle {
+    display: inline-grid;
+  }
+
+  .list-panel {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 40;
+    inline-size: min(24rem, 88dvw);
+    max-block-size: 100dvh;
+    border-radius: 0;
+    border-inline-end: 0;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.5);
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    translate: 100% 0;
+    visibility: hidden;
+    transition: translate 0.26s ease, visibility 0.26s;
+  }
+
+  .list-panel.is-open {
+    translate: 0 0;
+    visibility: visible;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .list-panel {
+      transition: none;
+    }
+  }
+
+  .drawer-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(0, 0, 0, 0.55);
+  }
+
+  .drawer-scrim[hidden] {
+    display: none;
+  }
+
+  .targets-close {
+    display: inline-grid;
+    margin-inline-start: 0.15rem;
+  }
+}
+
+@media (width >= 56rem) {
+  .targets-toggle,
+  .targets-close,
+  .drawer-scrim {
+    display: none;
+  }
 }
 
 @media (height < 40rem) and (width < 56rem) {
-  .layout {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 0.6fr);
-  }
-
   .sky-legend {
     display: none;
   }

@@ -84,6 +84,8 @@ async function main(): Promise<void> {
     onSelect: (id) => {
       list.setActive(id);
       centreOnDso(id);
+      // On phones the list covers the chart, so close it to reveal the target.
+      if (window.matchMedia('(width < 56rem)').matches) setDrawerOpen(false);
     },
     onStatus: () => {},
   });
@@ -333,6 +335,28 @@ async function main(): Promise<void> {
     void locationDialog.open();
   });
   ($('#btn-settings') as HTMLButtonElement).addEventListener('click', () => settingsDialog.open());
+
+  // --- mobile target drawer ---
+  // On narrow screens the list panel slides in over the chart. On wide screens
+  // the trigger is hidden by CSS and the panel is always visible, so these
+  // handlers simply never fire.
+  const listPanel = $('#list-panel');
+  const drawerScrim = $('#drawer-scrim');
+  const targetsToggle = $('#btn-targets') as HTMLButtonElement;
+
+  function setDrawerOpen(open: boolean): void {
+    listPanel.classList.toggle('is-open', open);
+    drawerScrim.hidden = !open;
+    targetsToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  targetsToggle.addEventListener('click', () => setDrawerOpen(true));
+  ($('#btn-targets-close') as HTMLButtonElement).addEventListener('click', () => setDrawerOpen(false));
+  drawerScrim.addEventListener('click', () => setDrawerOpen(false));
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && listPanel.classList.contains('is-open')) setDrawerOpen(false);
+  });
 
   dateInput.addEventListener('change', () => {
     if (!dateInput.value) return;

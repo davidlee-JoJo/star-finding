@@ -55,6 +55,16 @@
             <button type="button" data-sky-view="allsky" aria-pressed="false">圓盤</button>
           </div>
           <div class="sky-readout" id="sky-readout" aria-live="off"></div>
+          <button
+            id="btn-targets"
+            class="icon-button targets-toggle"
+            type="button"
+            aria-label="目標清單"
+            aria-expanded="false"
+            aria-controls="targets-drawer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
         </div>
         <div class="sky-stage" id="sky-stage">
           <canvas id="sky-canvas" aria-label="星空圖，可拖曳與縮放" role="img"></canvas>
@@ -69,7 +79,7 @@
         </div>
       </section>
 
-      <section class="panel list-panel" aria-labelledby="list-heading">
+      <section class="panel list-panel" id="list-panel" aria-labelledby="list-heading">
         <div class="panel-head">
           <h2 id="list-heading">目標</h2>
           <span id="list-count" class="count-badge">0</span>
@@ -77,6 +87,9 @@
             <button type="button" data-list-tab="dso" aria-pressed="true">DSO</button>
             <button type="button" data-list-tab="solar" aria-pressed="false">太陽系</button>
           </div>
+          <button id="btn-targets-close" class="icon-button targets-close" type="button" aria-label="收起目標清單">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
         </div>
 
         <div class="list-toolbar">
@@ -161,6 +174,8 @@
         </div>
       </section>
     </main>
+
+    <div id="drawer-scrim" class="drawer-scrim" hidden></div>
 
     <div class="sky-status" id="sky-status" role="status" aria-live="polite">
       <div class="sky-status-group">
