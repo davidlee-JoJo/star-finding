@@ -11,9 +11,9 @@ import type {
   Weights,
 } from './types';
 import { clamp } from './math';
-import { bodyAltAz, moonSeparation, skyConditions } from './astro';
+import { bodyAltAz, skyConditions } from './astro';
 
-export const DEFAULT_WEIGHTS: Weights = { alt: 0.4, mag: 0.3, sb: 0.1, size: 0.1, moon: 0.1 };
+export const DEFAULT_WEIGHTS: Weights = { alt: 0.45, mag: 0.35, sb: 0.1, size: 0.1, moon: 0 };
 export const DEFAULT_STRICT: StrictThresholds = { alt: 30, mag: 11, moon: 2 };
 export const DEFAULT_FILTERS: Filters = {
   types: [],
@@ -63,44 +63,28 @@ function sizeScore(size: number | null, fov: number): number {
   return clamp(size / fov, 0, 1) * 100;
 }
 
-export function moonPenalty(conditions: SkyConditions, separationDeg: number, weight = 1): number {
-  if (conditions.moonAlt <= 0 || conditions.moonPhase < 0.02) return 0;
-  const impact = 10 ** (-0.4 * (conditions.moonMag - 22.5));
-  const heightFactor = 1 + 0.5 * Math.sin((conditions.moonAlt * Math.PI) / 180);
-  const proximity = 1 + 3 * Math.exp(-separationDeg / 20);
-  return impact * conditions.moonPhase * heightFactor * proximity * weight;
-}
-
-export function moonScore(penalty: number): number {
-  return 100 / (1 + penalty);
-}
-
 export interface ScoreInput {
   dso: Dso;
   alt: number;
-  separation: number;
-  conditions: SkyConditions;
   weights: Weights;
   fov: number;
 }
 
-export function scoreDso({ dso, alt, separation, conditions, weights, fov }: ScoreInput): ScoredDso {
-  const penalty = moonPenalty(conditions, separation);
+export function scoreDso({ dso, alt, weights, fov }: ScoreInput): ScoredDso {
   const parts = {
     alt: altitudeScore(alt),
     mag: magnitudeScore(dso.mag ?? 14),
     sb: surfaceBrightnessScore(dso.sb),
     size: sizeScore(dso.size, fov),
-    moon: moonScore(penalty),
+    moon: 100,
   };
-  const total = weights.alt + weights.mag + weights.sb + weights.size + weights.moon;
+  const total = weights.alt + weights.mag + weights.sb + weights.size;
   const score =
     total > 0
       ? (weights.alt * parts.alt +
           weights.mag * parts.mag +
           weights.sb * parts.sb +
-          weights.size * parts.size +
-          weights.moon * parts.moon) /
+          weights.size * parts.size) /
         total
       : 0;
 
@@ -109,7 +93,7 @@ export function scoreDso({ dso, alt, separation, conditions, weights, fov }: Sco
     alt,
     az: 0,
     score,
-    moonPenalty: penalty,
+    moonPenalty: 0,
     parts,
     rejected: false,
   };
@@ -118,7 +102,6 @@ export function scoreDso({ dso, alt, separation, conditions, weights, fov }: Sco
 function isRejectedStrict(item: ScoredDso, strict: StrictThresholds): boolean {
   if (item.alt < strict.alt) return true;
   if (item.dso.mag !== null && item.dso.mag > strict.mag) return true;
-  if (item.moonPenalty > strict.moon) return true;
   return false;
 }
 
@@ -133,7 +116,6 @@ function passesFilters(item: ScoredDso, filters: Filters, fov: number): boolean 
     const ratio = item.dso.size === null ? 0 : item.dso.size / fov;
     if (ratio < filters.minSizeRatio) return false;
   }
-  if (item.moonPenalty > filters.maxMoon) return false;
   return true;
 }
 
@@ -155,8 +137,7 @@ export function evaluateTargets({ date, location, dsos, settings, filters }: Eva
   const fov = settings.fov;
   const scored: ScoredDso[] = dsos.map((dso) => {
     const { alt, az } = bodyAltAz(date, location, dso.ra, dso.dec);
-    const separation = moonSeparation(date, location, dso.ra, dso.dec);
-    const item = scoreDso({ dso, alt, separation, conditions, weights: settings.weights, fov });
+    const item = scoreDso({ dso, alt, weights: settings.weights, fov });
     item.az = az;
     return item;
   });

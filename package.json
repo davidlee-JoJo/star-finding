@@ -12,7 +12,9 @@
     "fetch-data": "node scripts/fetch-data.mjs && node scripts/prepare-public.cjs",
     "check:visual": "node scripts/visual-check.mjs",
     "check:interaction": "node scripts/interaction-check.mjs",
-    "check:filters": "node scripts/filter-check.mjs"
+    "check:filters": "node scripts/filter-check.mjs",
+    "check:dome": "node scripts/dome-check.mjs",
+    "check:centre": "node scripts/centre-check.mjs"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19"

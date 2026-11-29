@@ -43,7 +43,7 @@ export class SettingsDialog {
   private bind(): void {
     const root = this.options.dialog;
 
-    for (const key of ['alt', 'mag', 'sb', 'size', 'moon'] as (keyof Weights)[]) {
+    for (const key of ['alt', 'mag', 'sb', 'size'] as (keyof Weights)[]) {
       bindSlider(
         root,
         `w-${key}`,
@@ -62,10 +62,6 @@ export class SettingsDialog {
     });
     bindSlider(root, 'strict-mag', 'out-strict-mag', (value) => value.toFixed(1), (value) => {
       this.settings = { ...this.settings, strict: { ...this.settings.strict, mag: value } };
-      this.emitSettings();
-    });
-    bindSlider(root, 'strict-moon', 'out-strict-moon', (value) => value.toFixed(1), (value) => {
-      this.settings = { ...this.settings, strict: { ...this.settings.strict, moon: value } };
       this.emitSettings();
     });
     bindSlider(root, 'fov', 'out-fov', (value) => `${value.toFixed(1)}°`, (value) => {
@@ -115,19 +111,15 @@ export class SettingsDialog {
     setValue('w-mag', String(this.settings.weights.mag));
     setValue('w-sb', String(this.settings.weights.sb));
     setValue('w-size', String(this.settings.weights.size));
-    setValue('w-moon', String(this.settings.weights.moon));
     setText('out-w-alt', this.settings.weights.alt.toFixed(2));
     setText('out-w-mag', this.settings.weights.mag.toFixed(2));
     setText('out-w-sb', this.settings.weights.sb.toFixed(2));
     setText('out-w-size', this.settings.weights.size.toFixed(2));
-    setText('out-w-moon', this.settings.weights.moon.toFixed(2));
 
     setValue('strict-alt', String(this.settings.strict.alt));
     setValue('strict-mag', String(this.settings.strict.mag));
-    setValue('strict-moon', String(this.settings.strict.moon));
     setText('out-strict-alt', `${this.settings.strict.alt}°`);
     setText('out-strict-mag', this.settings.strict.mag.toFixed(1));
-    setText('out-strict-moon', this.settings.strict.moon.toFixed(1));
 
     setValue('fov', String(this.settings.fov));
     setText('out-fov', `${this.settings.fov.toFixed(1)}°`);
@@ -199,7 +191,6 @@ export class FilterPanel {
       ['f-max-mag', 'out-max-mag', (v) => v.toFixed(1), (v) => (this.filters = { ...this.filters, maxMag: v })],
       ['f-max-sb', 'out-max-sb', (v) => v.toFixed(1), (v) => (this.filters = { ...this.filters, maxSb: v })],
       ['f-min-size', 'out-min-size', (v) => `${v}%`, (v) => (this.filters = { ...this.filters, minSizeRatio: v / 100 })],
-      ['f-max-moon', 'out-max-moon', (v) => (v >= 10 ? '∞' : v.toFixed(1)), (v) => (this.filters = { ...this.filters, maxMoon: v })],
     ];
 
     for (const [id, outputId, format, apply] of sliders) {
@@ -253,12 +244,10 @@ export class FilterPanel {
     setValue('f-max-mag', this.filters.maxMag);
     setValue('f-max-sb', this.filters.maxSb);
     setValue('f-min-size', Math.round(this.filters.minSizeRatio * 100));
-    setValue('f-max-moon', this.filters.maxMoon);
     setText('out-min-alt', `${this.filters.minAlt}°`);
     setText('out-max-mag', this.filters.maxMag.toFixed(1));
     setText('out-max-sb', this.filters.maxSb.toFixed(1));
     setText('out-min-size', `${Math.round(this.filters.minSizeRatio * 100)}%`);
-    setText('out-max-moon', this.filters.maxMoon >= 10 ? '∞' : this.filters.maxMoon.toFixed(1));
 
     const messier = root.querySelector<HTMLInputElement>('#f-only-messier');
     if (messier) messier.checked = this.filters.onlyMessier;

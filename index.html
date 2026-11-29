@@ -51,7 +51,8 @@
         <div class="panel-head">
           <h2 id="sky-heading" class="visually-hidden">星圖</h2>
           <div class="segmented segmented-sm" role="group" aria-label="星圖視圖">
-            <button type="button" data-sky-view="allsky" aria-pressed="true">全天</button>
+            <button type="button" data-sky-view="dome" aria-pressed="true">3D 天頂</button>
+            <button type="button" data-sky-view="allsky" aria-pressed="false">圓盤</button>
             <button type="button" data-sky-view="window" aria-pressed="false">望遠鏡</button>
           </div>
           <div class="sky-readout" id="sky-readout" aria-live="off"></div>
@@ -115,10 +116,6 @@
             <label class="slider-field">
               <span>目標至少占視野 <output id="out-min-size">0%</output></span>
               <input id="f-min-size" type="range" min="0" max="100" step="5" value="0" />
-            </label>
-            <label class="slider-field">
-              <span>月亮懲罰上限 <output id="out-max-moon">∞</output></span>
-              <input id="f-max-moon" type="range" min="0" max="10" step="0.5" value="10" />
             </label>
             <div class="check-row">
               <label><input id="f-only-messier" type="checkbox" /> 只看 Messier</label>
@@ -231,18 +228,16 @@
       <div class="dialog-body">
         <details class="filter-group" open>
           <summary>評分權重（加權模式）</summary>
-          <label class="slider-field"><span>高度 <output id="out-w-alt">0.40</output></span><input id="w-alt" type="range" min="0" max="1" step="0.05" value="0.4" /></label>
-          <label class="slider-field"><span>星等 <output id="out-w-mag">0.30</output></span><input id="w-mag" type="range" min="0" max="1" step="0.05" value="0.3" /></label>
+          <label class="slider-field"><span>高度 <output id="out-w-alt">0.45</output></span><input id="w-alt" type="range" min="0" max="1" step="0.05" value="0.45" /></label>
+          <label class="slider-field"><span>星等 <output id="out-w-mag">0.35</output></span><input id="w-mag" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
           <label class="slider-field"><span>表面亮度 <output id="out-w-sb">0.10</output></span><input id="w-sb" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
           <label class="slider-field"><span>目標大小 <output id="out-w-size">0.10</output></span><input id="w-size" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
-          <label class="slider-field"><span>月亮干擾 <output id="out-w-moon">0.10</output></span><input id="w-moon" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
         </details>
 
         <details class="filter-group">
           <summary>嚴格模式門檻</summary>
           <label class="slider-field"><span>最低高度 <output id="out-strict-alt">30°</output></span><input id="strict-alt" type="range" min="10" max="70" step="5" value="30" /></label>
           <label class="slider-field"><span>最暗星等 <output id="out-strict-mag">11</output></span><input id="strict-mag" type="range" min="7" max="13" step="0.5" value="11" /></label>
-          <label class="slider-field"><span>月亮懲罰上限 <output id="out-strict-moon">2.0</output></span><input id="strict-moon" type="range" min="0" max="10" step="0.5" value="2" /></label>
         </details>
 
         <details class="filter-group">

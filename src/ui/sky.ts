@@ -1,6 +1,7 @@
 import type { Constellations, Dso, ObservingLocation, Settings, SkyView, SolarBody, Star } from '../core/types';
-import type { RenderContext, ViewState } from './projection';
-import { project, allSkyProject } from './projection';
+import type { DomeProjected, DomeView, RenderContext, ViewState } from './projection';
+import { project, allSkyProject, domeProject } from './projection';
+import { unproject as unprojectAt } from './projection';
 import { compassLabel, degToRad } from '../core/math';
 
 export interface SkyData {
@@ -148,6 +149,13 @@ export class SkyRenderer {
     return best;
   }
 
+  /** Returns the alt/az the cursor points at, used for dragging in the dome view. */
+  altAzAt(x: number, y: number): { alt: number; az: number } {
+    const state = this.state;
+    if (!state) return { alt: 0, az: 0 };
+    return unprojectAt(x, y, state.viewState, this.width, this.height);
+  }
+
   private render(): void {
     const state = this.state;
     const data = this.data;
@@ -169,6 +177,8 @@ export class SkyRenderer {
 
     if (state.view === 'allsky') {
       this.drawAllSky(context, state, data);
+    } else if (state.view === 'dome') {
+      this.drawDome(context, state, data);
     } else {
       this.drawWindow(context, state, data);
     }
@@ -233,6 +243,184 @@ export class SkyRenderer {
     ctx.stroke();
 
     this.drawCompass(cx, cy, radius, labelColor);
+  }
+
+  private drawDome(context: RenderContext, state: SkyState, data: SkyData): void {
+    const view = state.viewState;
+    if (view.kind !== 'dome') return;
+    const { ctx, width, height } = this;
+    const skyBg = cssVar('--sky-bg', '#060911');
+    const starColor = cssVar('--sky-star', '#dbe7ff');
+    const lineColor = cssVar('--sky-line', '#2f4a78');
+    const labelColor = cssVar('--sky-label', '#8fa8d6');
+    const groundColor = cssVar('--bg-sunken', '#05070d');
+
+    ctx.fillStyle = skyBg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Ground plane: the horizon ring projected through the same camera.
+    const horizonRing: DomeProjected[] = [];
+    for (let az = 0; az < 360; az += 3) {
+      horizonRing.push(domeProject(0, az, view, width, height));
+    }
+    ctx.beginPath();
+    horizonRing.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = groundColor;
+    ctx.fill();
+
+    // Sky hemisphere gradient from horizon haze to a dark zenith.
+    const zenith = domeProject(90, 0, view, width, height);
+    const gradient = ctx.createRadialGradient(
+      zenith.x,
+      zenith.y,
+      0,
+      zenith.x,
+      zenith.y,
+      Math.max(width, height) * 0.95,
+    );
+    gradient.addColorStop(0, 'rgba(26, 38, 68, 0.92)');
+    gradient.addColorStop(0.55, 'rgba(14, 21, 38, 0.85)');
+    gradient.addColorStop(1, 'rgba(8, 12, 22, 0.2)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    horizonRing.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+
+    // Everything above the horizon is clipped to the dome silhouette.
+    ctx.save();
+    ctx.beginPath();
+    horizonRing.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    });
+    ctx.closePath();
+    ctx.clip();
+
+    if (state.settings.layers.milkyway) this.drawMilkyWay(context, data, view);
+    if (state.settings.layers.constellations) this.drawConstellations(context, state, data, view, lineColor, labelColor);
+    this.drawStars(context, data, view, starColor);
+    if (state.settings.layers.planets) this.drawSolar(context, state, view);
+    if (state.settings.layers.dso) this.drawDsos(context, state, data, view);
+    if (state.settings.layers.grid) this.drawDomeGrid(context, view, lineColor);
+
+    ctx.restore();
+
+    // Horizon outline.
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    horizonRing.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    });
+    ctx.closePath();
+    ctx.stroke();
+
+    this.drawDomeCompass(view, labelColor, lineColor);
+  }
+
+  private drawDomeGrid(context: RenderContext, view: DomeView, lineColor: string): void {
+    const { ctx, width, height } = this;
+    ctx.save();
+    ctx.strokeStyle = lineColor;
+    ctx.globalAlpha = 0.38;
+    ctx.lineWidth = 0.8;
+    ctx.setLineDash([4, 6]);
+    for (const alt of [30, 60]) {
+      ctx.beginPath();
+      let started = false;
+      for (let az = 0; az <= 360; az += 3) {
+        const point = domeProject(alt, az, view, width, height);
+        if (!started) {
+          ctx.moveTo(point.x, point.y);
+          started = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    ctx.globalAlpha = 0.28;
+    for (let az = 0; az < 360; az += 45) {
+      const zenith = domeProject(90, az, view, width, height);
+      const horizon = domeProject(0, az, view, width, height);
+      ctx.beginPath();
+      ctx.moveTo(zenith.x, zenith.y);
+      ctx.lineTo(horizon.x, horizon.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    void context;
+  }
+
+  private drawDomeCompass(view: DomeView, labelColor: string, lineColor: string): void {
+    const { ctx, width, height } = this;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Cardinal and intercardinal marks sit just outside the horizon ellipse.
+    const marks: [number, string][] = [
+      [0, '北'],
+      [45, '東北'],
+      [90, '東'],
+      [135, '東南'],
+      [180, '南'],
+      [225, '西南'],
+      [270, '西'],
+      [315, '西北'],
+    ];
+    for (const [az, label] of marks) {
+      const atHorizon = domeProject(0, az, view, width, height);
+      const outward = domeProject(-9, az, view, width, height);
+      const dx = outward.x - atHorizon.x;
+      const dy = outward.y - atHorizon.y;
+      const norm = Math.hypot(dx, dy) || 1;
+      const major = az % 90 === 0;
+      const tx = atHorizon.x + (dx / norm) * (major ? 20 : 15);
+      const ty = atHorizon.y + (dy / norm) * (major ? 20 : 15);
+
+      ctx.strokeStyle = lineColor;
+      ctx.globalAlpha = major ? 0.9 : 0.55;
+      ctx.lineWidth = major ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(atHorizon.x + (dx / norm) * 4, atHorizon.y + (dy / norm) * 4);
+      ctx.lineTo(atHorizon.x + (dx / norm) * 12, atHorizon.y + (dy / norm) * 12);
+      ctx.stroke();
+
+      ctx.globalAlpha = major ? 1 : 0.7;
+      ctx.fillStyle = major ? labelColor : cssVar('--fg-dim', '#6a7794');
+      ctx.font = major ? '600 13px ui-sans-serif, system-ui, sans-serif' : '11px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillText(label, tx, ty);
+    }
+
+    // Altitude labels along the vertical ring, plus the zenith marker.
+    const zenith = domeProject(90, 0, view, width, height);
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = labelColor;
+    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('天頂 90°', zenith.x, zenith.y - 10);
+    ctx.beginPath();
+    ctx.arc(zenith.x, zenith.y, 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = labelColor;
+    ctx.fill();
+
+    for (const alt of [30, 60]) {
+      const point = domeProject(alt, view.yaw, view, width, height);
+      ctx.globalAlpha = 0.5;
+      ctx.fillText(`${alt}°`, point.x, point.y);
+    }
+    ctx.restore();
   }
 
   private drawAllSkyGrid(view: ViewState, lineColor: string, labelColor: string): void {

@@ -14,10 +14,10 @@ import type {
 import { Store } from './core/store';
 import { DEFAULT_FILTERS, evaluateTargets, isNightTheme } from './core/score';
 import { computeNightWindow, todayISO, type NightWindow } from './core/night';
-import { moonPosition, planets, sunPosition } from './core/astro';
+import { bodyAltAz, moonPosition, planets, sunPosition } from './core/astro';
 import { compassLabel, formatClock } from './core/math';
 import { SkyRenderer, type SkyData } from './ui/sky';
-import type { ViewState } from './ui/projection';
+import { DOME_DEFAULT_PITCH, type ViewState } from './ui/projection';
 import { Timeline } from './ui/timeline';
 import { DsoList, SolarTable } from './ui/list';
 import { LocationDialog } from './ui/location';
@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     search: $<HTMLInputElement>('#search-input') as HTMLInputElement,
     onSelect: (id) => {
       list.setActive(id);
-      updateSky();
+      centreOnDso(id);
     },
     onStatus: () => {},
   });
@@ -147,7 +147,7 @@ async function main(): Promise<void> {
   });
 
   let nightWindow: NightWindow = computeNightWindow(dateInput.value, store.get().location);
-  let viewState: ViewState = { kind: 'allsky', scale: 1, offsetX: 0, offsetY: 0 };
+  let viewState: ViewState = { kind: 'dome', yaw: 180, pitch: DOME_DEFAULT_PITCH, zoom: 1 };
   let highlighted: string | null = null;
 
   function currentDate(): Date {
@@ -160,6 +160,25 @@ async function main(): Promise<void> {
 
   function currentSettings(): Settings {
     return store.get().settings;
+  }
+
+  /**
+   * Points the current sky view at a target and marks it. The dome rotates its
+   * yaw; the disc and telescope views move their centre.
+   */
+  function centreOnDso(id: string): void {
+    const dso = dsos.find((item) => item.id === id);
+    if (!dso) return;
+    const { alt, az } = bodyAltAz(currentDate(), currentLocation(), dso.ra, dso.dec);
+
+    if (viewState.kind === 'dome') {
+      viewState = { ...viewState, yaw: az };
+    } else if (viewState.kind === 'window') {
+      viewState = { ...viewState, centerAz: az, centerAlt: Math.max(5, Math.min(85, alt)) };
+    }
+
+    highlighted = id;
+    updateSky();
   }
 
   function updateLocationLabel(): void {
@@ -277,7 +296,7 @@ async function main(): Promise<void> {
 
   document.querySelectorAll<HTMLButtonElement>('[data-sky-view]').forEach((button) => {
     button.addEventListener('click', () => {
-      const view = (button.dataset.skyView === 'window' ? 'window' : 'allsky') as SkyView;
+      const view = (button.dataset.skyView ?? 'dome') as SkyView;
       store.setSkyView(view);
       resetView(view);
       syncModeButtons();
@@ -303,6 +322,8 @@ async function main(): Promise<void> {
         centerAlt: Math.max(15, Math.min(85, moon.alt)),
         fov: currentSettings().fov,
       };
+    } else if (view === 'dome') {
+      viewState = { kind: 'dome', yaw: 180, pitch: DOME_DEFAULT_PITCH, zoom: 1 };
     } else {
       viewState = { kind: 'allsky', scale: 1, offsetX: 0, offsetY: 0 };
     }
@@ -329,7 +350,14 @@ async function main(): Promise<void> {
       canvas.classList.add('dragging');
     } else if (pointers.size === 2) {
       pinchStart = pinchDistance();
-      pinchScale = viewState.kind === 'allsky' ? viewState.scale : viewState.kind === 'window' ? viewState.fov : 1;
+      pinchScale =
+        viewState.kind === 'allsky'
+          ? viewState.scale
+          : viewState.kind === 'dome'
+            ? viewState.zoom
+            : viewState.kind === 'window'
+              ? viewState.fov
+              : 1;
     }
   });
 
@@ -342,6 +370,8 @@ async function main(): Promise<void> {
       if (pinchStart > 0) {
         if (viewState.kind === 'allsky') {
           viewState.scale = Math.max(0.6, Math.min(6, (pinchScale * distance) / pinchStart));
+        } else if (viewState.kind === 'dome') {
+          viewState.zoom = Math.max(0.55, Math.min(3.2, (pinchScale * distance) / pinchStart));
         } else if (viewState.kind === 'window') {
           viewState.fov = Math.max(0.2, Math.min(120, (pinchScale * pinchStart) / distance));
         }
@@ -358,6 +388,10 @@ async function main(): Promise<void> {
     if (viewState.kind === 'allsky') {
       viewState.offsetX += dx;
       viewState.offsetY += dy;
+    } else if (viewState.kind === 'dome') {
+      const rect = canvas.getBoundingClientRect();
+      viewState.yaw = ((viewState.yaw - (dx / rect.width) * 220) % 360 + 360) % 360;
+      viewState.pitch = Math.max(8, Math.min(88, viewState.pitch + dy * 0.12));
     } else {
       const rect = canvas.getBoundingClientRect();
       const scale = viewState.fov / rect.height;
@@ -407,6 +441,9 @@ async function main(): Promise<void> {
       if (viewState.kind === 'allsky') {
         const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
         viewState.scale = Math.max(0.6, Math.min(6, viewState.scale * factor));
+      } else if (viewState.kind === 'dome') {
+        const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+        viewState.zoom = Math.max(0.55, Math.min(3.2, viewState.zoom * factor));
       } else if (viewState.kind === 'window') {
         const factor = event.deltaY < 0 ? 1 / 1.12 : 1.12;
         viewState.fov = Math.max(0.2, Math.min(120, viewState.fov * factor));
@@ -443,8 +480,21 @@ async function main(): Promise<void> {
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 400);
 
-  // Keyboard shortcut: arrows on the canvas pan the telescope view.
+  // Keyboard: arrows pan the telescope view or rotate the dome.
   canvas.addEventListener('keydown', (event) => {
+    if (viewState.kind === 'dome') {
+      const step = 6;
+      if (event.key === 'ArrowLeft') viewState.yaw = ((viewState.yaw - step) % 360 + 360) % 360;
+      else if (event.key === 'ArrowRight') viewState.yaw = ((viewState.yaw + step) % 360 + 360) % 360;
+      else if (event.key === 'ArrowUp') viewState.pitch = Math.min(88, viewState.pitch + step);
+      else if (event.key === 'ArrowDown') viewState.pitch = Math.max(8, viewState.pitch - step);
+      else if (event.key === '+' || event.key === '=') viewState.zoom = Math.min(3.2, viewState.zoom * 1.15);
+      else if (event.key === '-') viewState.zoom = Math.max(0.55, viewState.zoom / 1.15);
+      else return;
+      event.preventDefault();
+      updateSky();
+      return;
+    }
     if (viewState.kind !== 'window') return;
     const step = viewState.fov / 10;
     if (event.key === 'ArrowLeft') viewState.centerAz = ((viewState.centerAz - step) % 360 + 360) % 360;
