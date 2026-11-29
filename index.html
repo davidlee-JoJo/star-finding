@@ -53,7 +53,6 @@
           <div class="segmented segmented-sm" role="group" aria-label="星圖視圖">
             <button type="button" data-sky-view="dome" aria-pressed="true">3D 天頂</button>
             <button type="button" data-sky-view="allsky" aria-pressed="false">圓盤</button>
-            <button type="button" data-sky-view="window" aria-pressed="false">望遠鏡</button>
           </div>
           <div class="sky-readout" id="sky-readout" aria-live="off"></div>
         </div>
@@ -163,6 +162,33 @@
       </section>
     </main>
 
+    <div class="sky-status" id="sky-status" role="status" aria-live="polite">
+      <div class="sky-status-group">
+        <span class="sky-status-label">視線</span>
+        <span class="sky-status-value" id="status-view">南 25°</span>
+      </div>
+      <div class="sky-status-group">
+        <span class="sky-status-label">方位</span>
+        <span class="sky-status-value" id="status-azimuth">180° 南</span>
+      </div>
+      <div class="sky-status-group">
+        <span class="sky-status-label">仰角</span>
+        <span class="sky-status-value" id="status-altitude">25°</span>
+      </div>
+      <div class="sky-status-group">
+        <span class="sky-status-label">視野</span>
+        <span class="sky-status-value" id="status-fov">100°</span>
+      </div>
+      <div class="sky-status-group">
+        <span class="sky-status-label">游標</span>
+        <span class="sky-status-value" id="status-cursor">—</span>
+      </div>
+      <div class="sky-status-group">
+        <span class="sky-status-label">選取</span>
+        <span class="sky-status-value" id="status-target">—</span>
+      </div>
+    </div>
+
     <footer class="timeline-bar">
       <button id="btn-play" class="icon-button" type="button" aria-label="播放時間">
         <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
@@ -242,14 +268,14 @@
 
         <details class="filter-group">
           <summary>望遠鏡與星圖</summary>
-          <label class="slider-field"><span>水平視野 <output id="out-fov">1.5°</output></span><input id="fov" type="range" min="0.2" max="6" step="0.1" value="1.5" /></label>
+          <label class="slider-field"><span>望遠鏡視野 <output id="out-fov">1.5°</output></span><input id="fov" type="range" min="0.2" max="6" step="0.1" value="1.5" /></label>
           <div class="check-row">
             <label><input id="layer-constellations" type="checkbox" checked /> 星座線</label>
             <label><input id="layer-milkyway" type="checkbox" checked /> 銀河</label>
             <label><input id="layer-planets" type="checkbox" checked /> 行星</label>
             <label><input id="layer-dso" type="checkbox" checked /> DSO 標記</label>
             <label><input id="layer-labels" type="checkbox" checked /> 標籤</label>
-            <label><input id="layer-grid" type="checkbox" checked /> 高度環</label>
+            <label><input id="layer-grid" type="checkbox" checked /> 經緯線</label>
           </div>
         </details>
 

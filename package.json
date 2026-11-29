@@ -16,7 +16,7 @@
     "check:dome": "node scripts/dome-check.mjs",
     "check:centre": "node scripts/centre-check.mjs",
     "check:firstperson": "node scripts/firstperson-check.mjs",
-    "check:ring": "node scripts/ring-check.mjs"
+    "check:status": "node scripts/status-check.mjs"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19"

@@ -2,7 +2,7 @@ import type { Constellations, Dso, ObservingLocation, Settings, SkyView, SolarBo
 import type { DomeView, RenderContext, ViewState } from './projection';
 import { project, allSkyProject, domeProject } from './projection';
 import { unproject as unprojectAt } from './projection';
-import { compassLabel, degToRad } from '../core/math';
+import { degToRad } from '../core/math';
 
 export interface SkyData {
   stars: Star[];
@@ -177,10 +177,8 @@ export class SkyRenderer {
 
     if (state.view === 'allsky') {
       this.drawAllSky(context, state, data);
-    } else if (state.view === 'dome') {
-      this.drawDome(context, state, data);
     } else {
-      this.drawWindow(context, state, data);
+      this.drawDome(context, state, data);
     }
   }
 
@@ -276,18 +274,19 @@ export class SkyRenderer {
   }
 
   /**
-   * Altitude circles every 30° and azimuth spokes every 30°, labelled so the
-   * observer can estimate a target's height and compass direction.
+   * Altitude circles and azimuth spokes every 15°, drawn clearly enough to read
+   * a target's height and compass direction off the chart.
    */
   private drawDomeGrid(view: DomeView, lineColor: string): void {
     const { ctx, width, height } = this;
     ctx.save();
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = 1;
 
-    for (const alt of [30, 60]) {
-      ctx.globalAlpha = 0.3;
+    for (let alt = 15; alt <= 75; alt += 15) {
+      const major = alt % 30 === 0;
+      ctx.globalAlpha = major ? 0.62 : 0.4;
       ctx.strokeStyle = lineColor;
-      ctx.setLineDash([5, 7]);
+      ctx.setLineDash(major ? [6, 6] : [3, 7]);
       ctx.beginPath();
       let started = false;
       for (let az = 0; az <= 360; az += 2) {
@@ -308,18 +307,21 @@ export class SkyRenderer {
 
       const labelAt = domeProject(alt, view.azimuth, view, width, height);
       if (labelAt.visible) {
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = major ? 0.85 : 0.6;
         ctx.fillStyle = cssVar('--sky-label', '#8fa8d6');
-        ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+        ctx.font = major
+          ? '600 11px ui-sans-serif, system-ui, sans-serif'
+          : '10px ui-sans-serif, system-ui, sans-serif';
         ctx.textAlign = 'start';
         ctx.textBaseline = 'middle';
         ctx.fillText(`${alt}°`, labelAt.x + 6, labelAt.y);
       }
     }
 
-    ctx.globalAlpha = 0.22;
     ctx.strokeStyle = lineColor;
-    for (let az = 0; az < 360; az += 30) {
+    for (let az = 0; az < 360; az += 15) {
+      const major = az % 45 === 0;
+      ctx.globalAlpha = major ? 0.5 : 0.3;
       ctx.beginPath();
       let started = false;
       for (let alt = 0; alt <= 90; alt += 2) {
@@ -340,15 +342,15 @@ export class SkyRenderer {
 
     const zenith = domeProject(90, view.azimuth, view, width, height);
     if (zenith.visible) {
-      ctx.globalAlpha = 0.7;
+      ctx.globalAlpha = 0.9;
       ctx.fillStyle = cssVar('--sky-label', '#8fa8d6');
       ctx.beginPath();
-      ctx.arc(zenith.x, zenith.y, 2.4, 0, Math.PI * 2);
+      ctx.arc(zenith.x, zenith.y, 2.8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+      ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText('天頂', zenith.x, zenith.y - 6);
+      ctx.fillText('天頂 90°', zenith.x, zenith.y - 7);
     }
     ctx.restore();
   }
@@ -450,54 +452,81 @@ export class SkyRenderer {
     const cy = height / 2 + view.offsetY;
     ctx.save();
     ctx.strokeStyle = lineColor;
-    ctx.globalAlpha = 0.42;
-    ctx.lineWidth = 0.8;
-    ctx.setLineDash([4, 6]);
-    for (const alt of [30, 60]) {
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    for (let alt = 15; alt <= 75; alt += 15) {
+      ctx.globalAlpha = alt % 30 === 0 ? 0.72 : 0.45;
       ctx.beginPath();
       ctx.arc(cx, cy, radius * (1 - alt / 90), 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    ctx.globalAlpha = 0.35;
-    for (let az = 0; az < 360; az += 45) {
-      const p = allSkyProject(0, az, view, width, height);
+    ctx.globalAlpha = 0.5;
+    for (let az = 0; az < 360; az += 15) {
+      const theta = degToRad(az);
+      const inner = 0;
       ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(p.x, p.y);
+      ctx.moveTo(cx + inner * Math.sin(theta), cy - inner * Math.cos(theta));
+      ctx.lineTo(cx + radius * Math.sin(theta), cy - radius * Math.cos(theta));
       ctx.stroke();
     }
     ctx.restore();
 
-    // Altitude labels on the vertical axis so the rings are readable.
+    // Altitude labels on the north-south axis so the rings are readable.
     ctx.save();
     ctx.fillStyle = labelColor;
-    ctx.globalAlpha = 0.65;
-    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    ctx.globalAlpha = 0.85;
+    ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'start';
     ctx.textBaseline = 'middle';
-    for (const alt of [30, 60]) {
+    for (let alt = 15; alt <= 75; alt += 15) {
       const r = radius * (1 - alt / 90);
       ctx.fillText(`${alt}°`, cx + 4, cy - r);
     }
     ctx.restore();
 
-    ctx.fillStyle = labelColor;
-    ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+    // Cardinal names sit just inside the rim, with north at the top.
+    ctx.save();
+    ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (let az = 0; az < 360; az += 45) {
-      const p = allSkyProject(0, az, view, width, height);
-      const dx = p.x - cx;
-      const dy = p.y - cy;
-      const norm = Math.hypot(dx, dy) || 1;
-      ctx.fillText(compassLabel(az), p.x + (dx / norm) * 12, p.y + (dy / norm) * 12);
+    const cardinals: [number, string][] = [
+      [0, '北'],
+      [90, '東'],
+      [180, '南'],
+      [270, '西'],
+    ];
+    for (const [az, label] of cardinals) {
+      const theta = degToRad(az);
+      const labelRadius = radius - 14;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = labelColor;
+      ctx.fillText(label, cx + labelRadius * Math.sin(theta), cy - labelRadius * Math.cos(theta));
     }
-    ctx.fillStyle = labelColor;
-    ctx.globalAlpha = 0.7;
+    ctx.globalAlpha = 0.6;
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    const diagonals: [number, string][] = [
+      [45, '東北'],
+      [135, '東南'],
+      [225, '西南'],
+      [315, '西北'],
+    ];
+    for (const [az, label] of diagonals) {
+      const theta = degToRad(az);
+      const labelRadius = radius - 12;
+      ctx.fillStyle = cssVar('--fg-dim', '#6a7794');
+      ctx.fillText(label, cx + labelRadius * Math.sin(theta), cy - labelRadius * Math.cos(theta));
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = labelColor;
+    ctx.globalAlpha = 0.75;
+    ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText('天頂', cx, cy - 4);
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   /**
@@ -516,35 +545,35 @@ export class SkyRenderer {
     const ringRadius = radius + 14;
     ctx.save();
     ctx.strokeStyle = lineColor;
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.7;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
     ctx.stroke();
 
     for (let az = 0; az < 360; az += 10) {
-      const theta = degToRad(az - 180);
+      const theta = degToRad(az);
       const major = az % 30 === 0;
       const inner = ringRadius + (major ? 6 : 3);
       const outer = ringRadius + (major ? 12 : 7);
-      ctx.globalAlpha = major ? 0.85 : 0.45;
+      ctx.globalAlpha = major ? 0.9 : 0.5;
       ctx.lineWidth = major ? 1.4 : 1;
       ctx.beginPath();
-      ctx.moveTo(cx + inner * Math.sin(theta), cy + inner * Math.cos(theta));
-      ctx.lineTo(cx + outer * Math.sin(theta), cy + outer * Math.cos(theta));
+      ctx.moveTo(cx + inner * Math.sin(theta), cy - inner * Math.cos(theta));
+      ctx.lineTo(cx + outer * Math.sin(theta), cy - outer * Math.cos(theta));
       ctx.stroke();
     }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let az = 0; az < 360; az += 30) {
-      const theta = degToRad(az - 180);
+      const theta = degToRad(az);
       const labelRadius = ringRadius + 22;
       const x = cx + labelRadius * Math.sin(theta);
-      const y = cy + labelRadius * Math.cos(theta);
+      const y = cy - labelRadius * Math.cos(theta);
       if (x < -20 || x > width + 20 || y < -20 || y > height + 20) continue;
       const cardinal = az % 90 === 0;
-      ctx.globalAlpha = cardinal ? 1 : 0.7;
+      ctx.globalAlpha = cardinal ? 1 : 0.75;
       ctx.fillStyle = cardinal ? labelColor : cssVar('--fg-dim', '#6a7794');
       ctx.font = cardinal
         ? '600 12px ui-sans-serif, system-ui, sans-serif'
@@ -558,64 +587,17 @@ export class SkyRenderer {
     const { ctx } = this;
     ctx.save();
     ctx.strokeStyle = labelColor;
-    ctx.globalAlpha = 0.6;
+    ctx.globalAlpha = 0.75;
     ctx.lineWidth = 1;
     for (let az = 0; az < 360; az += 10) {
-      const theta = degToRad(az - 180);
+      const theta = degToRad(az);
       const inner = az % 90 === 0 ? radius - 10 : radius - 4;
       ctx.beginPath();
-      ctx.moveTo(cx + inner * Math.sin(theta), cy + inner * Math.cos(theta));
-      ctx.lineTo(cx + radius * Math.sin(theta), cy + radius * Math.cos(theta));
+      ctx.moveTo(cx + inner * Math.sin(theta), cy - inner * Math.cos(theta));
+      ctx.lineTo(cx + radius * Math.sin(theta), cy - radius * Math.cos(theta));
       ctx.stroke();
     }
     ctx.restore();
-  }
-
-  private drawWindow(context: RenderContext, state: SkyState, data: SkyData): void {
-    const view = state.viewState;
-    if (view.kind !== 'window') return;
-    const { ctx, width, height } = this;
-    const starColor = cssVar('--sky-star', '#dbe7ff');
-    const lineColor = cssVar('--sky-line', '#2f4a78');
-    const labelColor = cssVar('--sky-label', '#8fa8d6');
-
-    ctx.fillStyle = cssVar('--sky-bg', '#060911');
-    ctx.fillRect(0, 0, width, height);
-
-    const gradient = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.max(width, height) * 0.75);
-    gradient.addColorStop(0, 'rgba(24, 36, 64, 0.45)');
-    gradient.addColorStop(1, 'rgba(6, 9, 17, 0)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
-
-    if (state.settings.layers.milkyway) this.drawMilkyWay(context, data, view);
-    if (state.settings.layers.constellations) this.drawConstellations(context, state, data, view, lineColor, labelColor);
-    this.drawStars(context, data, view, starColor);
-    if (state.settings.layers.planets) this.drawSolar(context, state, view);
-    if (state.settings.layers.dso) this.drawDsos(context, state, data, view);
-
-    if (state.settings.layers.grid) {
-      ctx.save();
-      ctx.strokeStyle = lineColor;
-      ctx.globalAlpha = 0.4;
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(width / 2, 0);
-      ctx.lineTo(width / 2, height);
-      ctx.moveTo(0, height / 2);
-      ctx.lineTo(width, height / 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    const fovLabel = `視野 ${view.fov.toFixed(1)}°`;
-    ctx.fillStyle = labelColor;
-    ctx.globalAlpha = 0.75;
-    ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-    ctx.textAlign = 'end';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(fovLabel, width - 8, height - 6);
-    ctx.globalAlpha = 1;
   }
 
   private drawStars(

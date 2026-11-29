@@ -23,14 +23,7 @@ export interface DomeView {
   fov: number;
 }
 
-export interface WindowView {
-  kind: 'window';
-  centerAz: number;
-  centerAlt: number;
-  fov: number;
-}
-
-export type ViewState = AllSkyView | DomeView | WindowView;
+export type ViewState = AllSkyView | DomeView;
 
 export interface Projected {
   x: number;
@@ -157,38 +150,20 @@ export function domeUnproject(
 }
 
 
+/**
+ * Polar all-sky disc with north at the top and east on the right, the way a
+ * sky chart is normally printed. Azimuth 0° points up, 90° right, 180° down,
+ * 270° left. The zenith sits at the centre and altitude grows inward.
+ */
 export function allSkyProject(alt: number, az: number, view: AllSkyView, width: number, height: number): Projected {
   const radius = (Math.min(width, height) / 2 - 40) * view.scale;
   const r = radius * (1 - alt / 90);
-  const theta = degToRad(az - 180);
+  const theta = degToRad(az);
   return {
     x: width / 2 + view.offsetX + r * Math.sin(theta),
-    y: height / 2 + view.offsetY + r * Math.cos(theta),
+    y: height / 2 + view.offsetY - r * Math.cos(theta),
     visible: alt >= -2,
     depth: 1 - alt / 90,
-  };
-}
-
-export function windowProject(
-  alt: number,
-  az: number,
-  view: WindowView,
-  width: number,
-  height: number,
-): Projected {
-  let dAz = az - view.centerAz;
-  while (dAz > 180) dAz -= 360;
-  while (dAz < -180) dAz += 360;
-  const cosAlt = Math.cos(degToRad(Math.max(-10, alt)));
-  const halfFov = view.fov / 2;
-  const xNorm = (dAz * cosAlt) / halfFov;
-  const yNorm = (alt - view.centerAlt) / halfFov;
-  const aspect = width / height;
-  return {
-    x: width / 2 + (xNorm / aspect) * (width / 2),
-    y: height / 2 - yNorm * (height / 2),
-    visible: alt > -3,
-    depth: 1,
   };
 }
 
@@ -200,22 +175,13 @@ export function unproject(
   height: number,
 ): { alt: number; az: number } {
   if (view.kind === 'dome') return domeUnproject(x, y, view, width, height);
-  if (view.kind === 'allsky') {
-    const radius = (Math.min(width, height) / 2 - 40) * view.scale;
-    const dx = x - width / 2 - view.offsetX;
-    const dy = y - height / 2 - view.offsetY;
-    const r = Math.hypot(dx, dy);
-    const alt = 90 * (1 - r / radius);
-    const az = radToDeg(Math.atan2(dx, dy)) + 180;
-    return { alt, az: ((az % 360) + 360) % 360 };
-  }
-  const aspect = width / height;
-  const xNorm = ((x - width / 2) / (width / 2)) * aspect;
-  const yNorm = -((y - height / 2) / (height / 2));
-  const halfFov = view.fov / 2;
-  const dAz = (xNorm * halfFov) / Math.cos(degToRad(Math.max(-10, view.centerAlt)));
-  const alt = view.centerAlt + yNorm * halfFov;
-  return { alt, az: ((view.centerAz + dAz) % 360 + 360) % 360 };
+  const radius = (Math.min(width, height) / 2 - 40) * view.scale;
+  const dx = x - width / 2 - view.offsetX;
+  const dy = y - height / 2 - view.offsetY;
+  const r = Math.hypot(dx, dy);
+  const alt = 90 * (1 - r / radius);
+  const az = radToDeg(Math.atan2(dx, -dy));
+  return { alt, az: ((az % 360) + 360) % 360 };
 }
 
 export function project(
@@ -226,9 +192,7 @@ export function project(
 ): Projected {
   const { alt, az } = equatorialToHorizontal(ra, dec, ctx.lst, ctx.location.lat);
   if (view.kind === 'dome') return domeProject(alt, az, view, ctx.width, ctx.height);
-  return view.kind === 'allsky'
-    ? allSkyProject(alt, az, view, ctx.width, ctx.height)
-    : windowProject(alt, az, view, ctx.width, ctx.height);
+  return allSkyProject(alt, az, view, ctx.width, ctx.height);
 }
 
 export function isAboveHorizon(ra: number, dec: number, ctx: RenderContext): { alt: number; az: number } {

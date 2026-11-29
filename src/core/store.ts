@@ -101,7 +101,7 @@ function load(): PersistedState {
       location: sanitizeLocation(parsed.location),
       settings: sanitizeSettings(parsed.settings),
       filters: sanitizeFilters(parsed.filters),
-      skyView: parsed.skyView === 'allsky' || parsed.skyView === 'window' ? parsed.skyView : 'dome',
+      skyView: parsed.skyView === 'allsky' ? 'allsky' : 'dome',
       mapMode: parsed.mapMode === 'svg' ? 'svg' : 'leaflet',
       listTab: parsed.listTab === 'solar' ? 'solar' : 'dso',
     };

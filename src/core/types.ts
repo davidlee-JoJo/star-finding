@@ -66,7 +66,7 @@ export interface ObservingLocation {
 
 export type ThemeMode = 'dark' | 'night' | 'system';
 export type ScoreMode = 'weighted' | 'strict';
-export type SkyView = 'dome' | 'allsky' | 'window';
+export type SkyView = 'dome' | 'allsky';
 export type MapMode = 'svg' | 'leaflet';
 export type ListTab = 'dso' | 'solar';
 
